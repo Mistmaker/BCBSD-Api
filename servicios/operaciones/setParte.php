@@ -37,6 +37,7 @@ try {
 
     requirePermiso($db, 'OPE_PARTE_REGISTRAR');
     $d = parteValidar($p);
+    parteVerificarCatalogos($db, $d);
     $cab = $d['cab'];
     $mapaCambio = true;
     $db->beginTransaction();

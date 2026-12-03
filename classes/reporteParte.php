@@ -110,6 +110,8 @@ function parteReporteHtml(Database $db, int $id): ?array
         e($t['parte_auxilio_uso_tipo']), e($t['parte_auxilio_especifique'])], $p['tipos_auxilio']);
     $causas = array_map(fn($c) => [e($c['parte_causa_clave']), e($c['parte_causa_clasificacion']), e($c['parte_causa_descripcion']),
         e($c['parte_causa_especifique'])], $p['causas']);
+    $auxilioHtml = parteTabla([['Clave', 8], ['Clasificación', 22], ['Subclasificación y niveles', 25], ['Usos y tipos', 22], ['Especifique', 23]], $auxilio);
+    $causasHtml = parteTabla([['Clave', 8], ['Clasificación', 27], ['Posibles causas', 30], ['Especifique', 35]], $causas, 'Ninguna');
     $recursos = '';
     foreach (['equipos_herramientas' => 'EQUIPOS Y HERRAMIENTAS', 'materiales_descartables' => 'MATERIAL DESCARTABLE MATPEL', 'insumos' => 'INSUMOS'] as $k => $titulo) {
         $recursos .= '<nobreak><div class="seccion">' . $titulo . '</div>' . parteTabla([['Estación', 12], ['Descripción', 48], ['Cantidad', 12], ['Observaciones', 28]],
@@ -124,10 +126,16 @@ function parteReporteHtml(Database $db, int $id): ?array
                 e($a['parte_persona_propiedad'])], $p['personas_asistidas']), 'Ninguna')
         . ($p['parte_observacion_institucion'] ? '<div class="obs"><b>Observación:</b> ' . nl2br(e($p['parte_observacion_institucion'])) . '</div>' : '');
     $edad = fn($n, $t) => $n === null || $n === '' ? '' : e((int) $n . ' ' . $t);
-    $victimas = parteTabla([['N.º hoja 002', 9], ['Identificación', 16], ['Apellidos y nombres', 24], ['Edad', 9], ['Sexo', 6], ['Signos / síntomas', 22], ['Traslado', 14]],
+    // En incendio se agrega la afectación de cada víctima (asfixia, quemaduras, caída, otras)
+    $victimas = ($incendio
+        ? parteTabla([['N.º hoja 002', 9], ['Identificación', 15], ['Apellidos y nombres', 21], ['Edad', 8], ['Sexo', 6], ['Afectación', 12], ['Signos / síntomas', 17], ['Traslado', 12]],
             array_map(fn($v) => [e($v['parte_victima_numero_hoja']), e(trim($v['parte_victima_tipo_identificacion'] . ' ' . $v['parte_victima_identificacion'])),
                 e($v['parte_victima_nombres']), $edad($v['parte_victima_edad'], $v['parte_victima_tipo_edad']), e($v['parte_victima_sexo']),
-                e($v['parte_victima_signos_sintomas']), e($v['parte_victima_traslado'])], $p['victimas']), 'Ninguna')
+                e($v['parte_victima_afectacion'] ?? ''), e($v['parte_victima_signos_sintomas']), e($v['parte_victima_traslado'])], $p['victimas']), 'Ninguna')
+        : parteTabla([['N.º hoja 002', 9], ['Identificación', 16], ['Apellidos y nombres', 24], ['Edad', 9], ['Sexo', 6], ['Signos / síntomas', 22], ['Traslado', 14]],
+            array_map(fn($v) => [e($v['parte_victima_numero_hoja']), e(trim($v['parte_victima_tipo_identificacion'] . ' ' . $v['parte_victima_identificacion'])),
+                e($v['parte_victima_nombres']), $edad($v['parte_victima_edad'], $v['parte_victima_tipo_edad']), e($v['parte_victima_sexo']),
+                e($v['parte_victima_signos_sintomas']), e($v['parte_victima_traslado'])], $p['victimas']), 'Ninguna'))
         . ($p['parte_observacion_victimas'] ? '<div class="obs"><b>Observación:</b> ' . nl2br(e($p['parte_observacion_victimas'])) . '</div>' : '');
     $fallecidos = parteTabla([['N.º', 7], ['Identificación', 18], ['Apellidos y nombres', 26], ['Edad', 9], ['Sexo', 6], ['Observaciones', 24], ['Traslado', 10]],
             array_map(fn($f) => [e($f['parte_fallecido_numero']), e(trim($f['parte_fallecido_tipo_identificacion'] . ' ' . $f['parte_fallecido_identificacion'])),
@@ -153,7 +161,11 @@ function parteReporteHtml(Database $db, int $id): ?array
             . '<tr><td><b>Especies predominantes:</b></td><td>' . e($p['parte_especies_predominantes'] === 'NINGUNA' ? '' : $p['parte_especies_predominantes'])
             . '</td><td><b>Lugar de posible inicio:</b></td><td>' . e($p['parte_lugar_posible_inicio']) . '</td></tr>'
             . '<tr><td><b>Causante identificado:</b></td><td>' . $sino($p['parte_causante_identificado']) . '</td><td><b>Causante:</b></td><td>'
-            . e(trim(($p['parte_nombre_causante'] ?? '') . ' ' . ($p['parte_otros_datos_causante'] ?? ''))) . '</td></tr></table></nobreak>';
+            . e(trim(($p['parte_nombre_causante'] ?? '') . ' ' . ($p['parte_otros_datos_causante'] ?? ''))) . '</td></tr></table></nobreak>'
+            . '<nobreak><div class="seccion">CAUSAS DEL INCENDIO</div>'
+            . parteTabla([['Clave', 10], ['Causa', 40], ['Especifique', 50]],
+                array_map(fn($c) => [e($c['parte_causa_clave']), e($c['parte_causa_descripcion']), e($c['parte_causa_especifique'])], $p['causas']), 'Sin causa registrada')
+            . '</nobreak>';
     }
 
     $lat = $p['parte_latitud'] !== null ? rtrim(rtrim((string) $p['parte_latitud'], '0'), '.') : '';
@@ -196,8 +208,11 @@ function parteReporteHtml(Database $db, int $id): ?array
         'personal_html' => parteTabla([['Rol', 30], ['Apellidos y nombres', 40], ['Rango', 15], ['Pelotón', 15]], $personal),
         'vehiculos_html' => parteTabla([['Estación', 8], ['Placa', 11], ['Siglas', 8], ['Km salida', 9], ['Km ingreso', 9], ['Despacho', 10],
             ['Salida', 10], ['Arribo', 10], ['Fin oper.', 10], ['Apoyo int/ext', 15]], $vehiculos),
-        'auxilio_html' => parteTabla([['Clave', 8], ['Clasificación', 22], ['Subclasificación y niveles', 25], ['Usos y tipos', 22], ['Especifique', 23]], $auxilio),
-        'causas_html' => parteTabla([['Clave', 8], ['Clasificación', 27], ['Posibles causas', 30], ['Especifique', 35]], $causas, 'Ninguna'),
+        // Tipo de auxilio y posibles causas: solo en el parte de auxilio (en incendio las causas van en DATOS DEL INCENDIO)
+        'auxilio_causas_html' => $incendio ? '' : '<nobreak><div class="seccion">TIPO DE AUXILIO</div>' . $auxilioHtml . '</nobreak>'
+            . '<nobreak><div class="seccion">POSIBLES CAUSAS</div>' . $causasHtml . '</nobreak>',
+        'auxilio_html' => $incendio ? '' : $auxilioHtml, // formatos antiguos personalizados
+        'causas_html' => $incendio ? '' : $causasHtml,
         'recursos_html' => $recursos, 'asistidas_html' => $asistidas, 'victimas_html' => $victimas, 'fallecidos_html' => $fallecidos,
         'incendio_html' => $incendioHtml,
         'danios' => $nada($p['parte_danios_materiales']) ? 'Ninguno' : nl2br(e($p['parte_danios_materiales'])),

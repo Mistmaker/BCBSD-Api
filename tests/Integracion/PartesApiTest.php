@@ -138,7 +138,7 @@ final class PartesApiTest extends TestCase
             ]],
             'tipos_auxilio' => [['parte_auxilio_clave' => '10-1', 'parte_auxilio_clasificacion' => 'Auxilio', 'parte_auxilio_subclasificacion' => 'Evacuación',
                 'parte_auxilio_uso_tipo' => 'Menaje + personas']],
-            'causas' => [['parte_causa_clave' => '10-1', 'parte_causa_clasificacion' => 'Materiales peligrosos (MATPEL)', 'parte_causa_descripcion' => 'Negligencia']],
+            'causas' => [['parte_causa_clave' => '10-1', 'parte_causa_clasificacion' => 'Auxilio', 'parte_causa_descripcion' => 'Daño de tubería']],
             'equipos_herramientas' => [['fk_estacion_id' => 9801, 'parte_recurso_descripcion' => 'Prueba EPP estructural', 'parte_recurso_cantidad' => 2]],
             'materiales_descartables' => [], 'insumos' => [],
             'victimas' => [['parte_victima_nombres' => 'Cordoba Jessica', 'parte_victima_edad' => 35, 'parte_victima_tipo_edad' => 'años', 'parte_victima_sexo' => 'F']],
@@ -180,6 +180,7 @@ final class PartesApiTest extends TestCase
         $this->assertStringEndsWith('-PA-T98-2025-0002', $r2['parte_numero']);
         $this->assertSame(1, (int) self::$pdo->query("SELECT count(*) FROM operaciones.tb_partes_catalogo_recursos WHERE recurso_descripcion = 'PRUEBA EPP ESTRUCTURAL'")->fetchColumn());
         [$st, $r3, $t] = $this->api('POST', 'operaciones/setParte.php', $this->parte(['parte_tipo' => 'INCENDIO', 'parte_fecha' => '2026-01-02',
+            'causas' => [['parte_causa_descripcion' => 'Quema de basura']],
             'vehiculos' => [['fk_vehiculo_id' => 9802, 'parte_vehiculo_km_salida' => 100, 'parte_vehiculo_km_retorno' => 130,
                 'parte_vehiculo_hora_salida' => '2026-01-02T22:15', 'parte_vehiculo_hora_arribo' => '2026-01-02T22:35',
                 'parte_vehiculo_hora_fin_operaciones' => '2026-01-03T00:35']]]));
@@ -314,7 +315,8 @@ final class PartesApiTest extends TestCase
         $incendio = $this->parte(['parte_tipo' => 'INCENDIO', 'parte_fecha' => '2025-06-07', 'parte_hora_aviso' => '03:10', 'parte_latitud' => '-0.2477',
             'parte_longitud' => '-79.1834', 'parte_sector' => 'coca cola', 'parte_area_destruida_m2' => 40, 'parte_causante_identificado' => true,
             'tipos_incendio' => [(int) self::$pdo->query("SELECT tipo_incendio_id FROM operaciones.tb_partes_catalogo_tipos_incendio WHERE tipo_incendio_codigo = 'FORESTAL'")->fetchColumn()],
-            'causas' => [['parte_causa_clasificacion' => 'Incendio', 'parte_causa_descripcion' => 'Cortocircuito']],
+            'causas' => [['parte_causa_clasificacion' => 'Incendio', 'parte_causa_descripcion' => 'Eléctrica'], ['parte_causa_descripcion' => 'Descuido']],
+            'victimas' => [['parte_victima_nombres' => 'Ana', 'parte_victima_afectacion' => 'Asfixia'], ['parte_victima_nombres' => 'Luis', 'parte_victima_afectacion' => 'Asfixia']],
             'vehiculos' => [['fk_vehiculo_id' => 9802, 'parte_vehiculo_hora_salida' => '2025-06-07T03:15', 'parte_vehiculo_hora_arribo' => '2025-06-07T03:30']]]);
         [$st, , $t] = $this->api('POST', 'operaciones/setParte.php', $incendio);
         $this->assertSame(201, $st, $t);
@@ -326,7 +328,9 @@ final class PartesApiTest extends TestCase
         $this->assertSame(40.0, (float) $e['incendio']['resumen']['area_destruida_m2']);
         $this->assertSame(1, $e['incendio']['resumen']['causante_identificado']);
         $this->assertSame('Forestal', $e['incendio']['tipos_incendio'][0]['nombre']);
-        $this->assertSame('Cortocircuito', $e['incendio']['causas'][0]['nombre']);
+        $this->assertEqualsCanonicalizing(['Eléctrica', 'Descuido'], array_column($e['incendio']['causas'], 'nombre'), 'varias causas de incendio');
+        $this->assertSame([['nombre' => 'Asfixia', 'detalle' => null, 'partes' => 2]], $e['incendio']['afectaciones']);
+        $this->assertSame([], $e['incendio']['clasificaciones'] ?? [], 'el incendio no lleva tipo de auxilio');
         $this->assertSame('Coca Cola', $e['incendio']['por_sector'][0]['nombre']);
         $this->assertSame(1, $e['incendio']['por_hora'][3]);
         $this->assertSame(1, $e['incendio']['por_dia_semana'][5], 'sábado');
@@ -335,6 +339,41 @@ final class PartesApiTest extends TestCase
         $this->assertSame('INCENDIO', $e['puntos'][0]['tipo']);
         [$st] = $this->api('GET', 'subjefatura/estadisticas/getEstadisticasEmergencias.php', null, 9802);
         $this->assertSame(403, $st);
+    }
+
+    public function testAuxilioEIncendioContraElCatalogo(): void
+    {
+        $tipo = fn(string $c) => (int) self::$pdo->query("SELECT tipo_incendio_id FROM operaciones.tb_partes_catalogo_tipos_incendio WHERE tipo_incendio_codigo = '$c'")->fetchColumn();
+        $naturaleza = (int) self::$pdo->query("SELECT naturaleza_id FROM operaciones.tb_partes_catalogo_naturalezas WHERE naturaleza_codigo = 'VIVIENDA'")->fetchColumn();
+        $incendio = fn(array $c) => $this->parte(array_merge(['parte_tipo' => 'INCENDIO', 'parte_fecha' => '2025-07-01', 'parte_estado' => 'FINALIZADO',
+            'tipos_incendio' => [$tipo('DECLARADO')], 'naturalezas' => [$naturaleza], 'causas' => []], $c));
+        // Causa fuera de la lista (la anterior "Cortocircuito" quedó inactiva: su equivalente es "Eléctrica")
+        [$st, $r] = $this->api('POST', 'operaciones/setParte.php', $incendio(['causas' => [['parte_causa_descripcion' => 'Cortocircuito']]]));
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('no está en la lista', $r['msg']);
+        // Finalizar un incendio declarado exige causa; una falsa alarma no
+        [$st, $r] = $this->api('POST', 'operaciones/setParte.php', $incendio([]));
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('al menos una causa', $r['msg']);
+        [$st, $r, $t] = $this->api('POST', 'operaciones/setParte.php', $incendio(['tipos_incendio' => [$tipo('FALSA_ALARMA')]]));
+        $this->assertSame(201, $st, $t);
+        [, $p] = $this->api('GET', 'operaciones/getPartes.php?id=' . $r['id']);
+        $this->assertSame([], $p['tipos_auxilio'], 'el tipo de auxilio enviado se descarta en un incendio');
+        // Auxilio: la causa debe ser de la clasificación de su tipo de auxilio, y se enlaza al catálogo
+        [$st, $r] = $this->api('POST', 'operaciones/setParte.php', $this->parte(['parte_fecha' => '2025-07-02',
+            'causas' => [['parte_causa_clasificacion' => 'Rescate', 'parte_causa_descripcion' => 'Caída']]]));
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('no corresponde', $r['msg']);
+        // Catálogo del formulario: reglas por tipo
+        [$st, $cat] = $this->api('GET', 'operaciones/getCatalogosParte.php');
+        $this->assertSame(200, $st);
+        $this->assertSame('Incendio', $cat['causa_incendio']);
+        $this->assertContains('FALSA_ALARMA', $cat['incendio_sin_causa']);
+        $this->assertSame(['Asfixia', 'Quemaduras', 'Caída', 'Otras'], $cat['afectaciones']);
+        $incendioActivas = array_column(array_filter($cat['causas'], fn($c) => $c['clasificacion'] === 'Incendio'), 'descripcion');
+        $this->assertCount(21, $incendioActivas, 'lista unificada: 18 del sistema anterior + 3');
+        $this->assertSame('Desconocida', end($incendioActivas));
+        $this->assertNotContains('Cortocircuito', $incendioActivas);
     }
 
     public function testMenuAgrupadoYPantallasInactivas(): void

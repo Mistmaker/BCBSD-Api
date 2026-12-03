@@ -51,10 +51,12 @@ try {
         'formas_aviso' => array_column($lista("SELECT forma_aviso_descripcion AS d FROM operaciones.tb_partes_catalogo_forma_aviso
                                                 WHERE forma_aviso_estado = 'ACTIVO' ORDER BY forma_aviso_id"), 'd'),
         'apoyos' => array_column($lista("SELECT apoyo_descripcion AS d FROM operaciones.tb_partes_catalogo_apoyo WHERE apoyo_estado = 'ACTIVO' ORDER BY apoyo_id"), 'd'),
-        'tipos_incendio' => $lista("SELECT tipo_incendio_id AS id, tipo_incendio_descripcion AS descripcion FROM operaciones.tb_partes_catalogo_tipos_incendio
+        'tipos_incendio' => $lista("SELECT tipo_incendio_id AS id, tipo_incendio_codigo AS codigo, tipo_incendio_descripcion AS descripcion FROM operaciones.tb_partes_catalogo_tipos_incendio
                                      WHERE tipo_incendio_estado = 'ACTIVO' ORDER BY tipo_incendio_id"),
-        'naturalezas' => $lista("SELECT naturaleza_id AS id, naturaleza_descripcion AS descripcion FROM operaciones.tb_partes_catalogo_naturalezas
+        'naturalezas' => $lista("SELECT naturaleza_id AS id, naturaleza_codigo AS codigo, naturaleza_descripcion AS descripcion FROM operaciones.tb_partes_catalogo_naturalezas
                                   WHERE naturaleza_estado = 'ACTIVO' ORDER BY naturaleza_id"),
+        // Reglas por tipo de parte: clasificación de las causas de incendio, tipos de incendio sin causa y afectación de víctimas
+        'causa_incendio' => PARTE_CAUSA_INCENDIO, 'incendio_sin_causa' => PARTE_INCENDIO_SIN_CAUSA, 'afectaciones' => PARTE_AFECTACIONES,
         'rangos' => $rangos, 'pelotones' => $pelotones, 'claves' => $claves,
         'ubicacion' => $ubicacion,
         'mapas' => $mapas,

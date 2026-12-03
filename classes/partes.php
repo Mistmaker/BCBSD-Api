@@ -10,6 +10,12 @@ require_once __DIR__ . '/mapaUbicacion.php';
 
 const PARTE_TIPOS = ['AUXILIO', 'INCENDIO'];
 const PARTE_ESTADOS = ['REGISTRADO', 'FINALIZADO', 'ANULADO'];
+/** Clasificación de las causas de incendio en tb_partes_catalogo_causas (lista unificada) */
+const PARTE_CAUSA_INCENDIO = 'Incendio';
+/** Tipos de incendio que no exigen causa al finalizar el parte (no hubo fuego que investigar) */
+const PARTE_INCENDIO_SIN_CAUSA = ['FALSA_ALARMA', 'SIMULACRO', 'INSPECCION_SIRENA_BALIZA', 'INSPECCION_SIN_SIRENA_BALIZA'];
+/** Afectación humana de las víctimas en los partes de incendio (tb_partes_catalogo_causas_afectacion_humana) */
+const PARTE_AFECTACIONES = ['Asfixia', 'Quemaduras', 'Caída', 'Otras'];
 const PARTE_ROL_MANDO = 'PERSONA AL MANDO DE LA EMERGENCIA';
 const PARTE_ROLES = [PARTE_ROL_MANDO, 'PERSONAL DE APH', 'PERSONAL OPERATIVO'];
 /** Clave del JSON => [tabla de detalle, tipo en el catálogo de recursos] */
@@ -282,16 +288,10 @@ function parteValidar(object $p, ?string $hoy = null): array
         }
         $tiposAuxilio[] = $fila;
     }
-    $causas = [];
-    foreach (parteFilas($p, 'causas') as $i => $f) {
-        $fila = ['fk_causa_id' => parteEntero($f['fk_causa_id'] ?? null, 'la causa', 1),
-            'parte_causa_clave' => parteTexto($f['parte_causa_clave'] ?? null), 'parte_causa_clasificacion' => parteTexto($f['parte_causa_clasificacion'] ?? null),
-            'parte_causa_descripcion' => parteTexto($f['parte_causa_descripcion'] ?? null), 'parte_causa_especifique' => parteTexto($f['parte_causa_especifique'] ?? null)];
-        if ($fila['parte_causa_descripcion'] === null) {
-            throw new ValidacionException('Posible causa fila ' . ($i + 1) . ': seleccione la causa');
-        }
-        $causas[] = $fila;
+    if ($tipo === 'INCENDIO') {
+        $tiposAuxilio = []; // el tipo de auxilio no aplica a un incendio
     }
+    $causas = parteCausas($tipo, parteFilas($p, 'causas'), $tiposAuxilio);
     $recursos = [];
     foreach (PARTE_RECURSOS as $clave => [, $tipoRecurso]) {
         $recursos[$clave] = [];
@@ -323,7 +323,8 @@ function parteValidar(object $p, ?string $hoy = null): array
             'parte_victima_identificacion' => parteTexto($f['parte_victima_identificacion'] ?? null), 'parte_victima_nombres' => parteTexto($f['parte_victima_nombres'] ?? null),
             'parte_victima_edad' => parteEntero($f['parte_victima_edad'] ?? null, 'la edad (víctima fila ' . ($i + 1) . ')', 0, 130),
             'parte_victima_tipo_edad' => parteTexto($f['parte_victima_tipo_edad'] ?? null), 'parte_victima_sexo' => parteTexto($f['parte_victima_sexo'] ?? null),
-            'parte_victima_signos_sintomas' => parteTexto($f['parte_victima_signos_sintomas'] ?? null), 'parte_victima_traslado' => parteTexto($f['parte_victima_traslado'] ?? null)];
+            'parte_victima_signos_sintomas' => parteTexto($f['parte_victima_signos_sintomas'] ?? null), 'parte_victima_traslado' => parteTexto($f['parte_victima_traslado'] ?? null),
+            'parte_victima_afectacion' => $tipo === 'INCENDIO' ? parteAfectacion($f['parte_victima_afectacion'] ?? null, $i + 1) : null];
     }
     $fallecidos = [];
     foreach (parteFilas($p, 'fallecidos') as $i => $f) {
@@ -382,9 +383,111 @@ function parteValidar(object $p, ?string $hoy = null): array
     if ($cab['parte_croquis_url'] !== null && !preg_match('#^https?://#i', $cab['parte_croquis_url'])) {
         throw new ValidacionException('El enlace del croquis debe empezar con http:// o https://');
     }
+    $tiposIncendio = $tipo === 'INCENDIO' ? $ids('tipos_incendio') : [];
+    $naturalezas = $tipo === 'INCENDIO' ? $ids('naturalezas') : [];
+    if ($estado === 'FINALIZADO') {
+        if ($tipo === 'AUXILIO' && !$tiposAuxilio) {
+            throw new ValidacionException('Para finalizar el parte de auxilio registre al menos un tipo de auxilio');
+        }
+        if ($tipo === 'INCENDIO' && !$tiposIncendio) {
+            throw new ValidacionException('Para finalizar el parte de incendio seleccione el tipo de incendio');
+        }
+        if ($tipo === 'INCENDIO' && !$naturalezas) {
+            throw new ValidacionException('Para finalizar el parte de incendio seleccione la naturaleza del lugar');
+        }
+    }
     return ['cab' => $cab, 'personal' => $personal, 'vehiculos' => $vehiculos, 'tipos_auxilio' => $tiposAuxilio, 'causas' => $causas,
         'recursos' => $recursos, 'personas_asistidas' => $asistidas, 'victimas' => $victimas, 'fallecidos' => $fallecidos,
-        'tipos_incendio' => $tipo === 'INCENDIO' ? $ids('tipos_incendio') : [], 'naturalezas' => $tipo === 'INCENDIO' ? $ids('naturalezas') : []];
+        'tipos_incendio' => $tiposIncendio, 'naturalezas' => $naturalezas];
+}
+
+/**
+ * Posibles causas según el tipo de parte (filas ya sin las vacías).
+ * Incendio: solo la lista de incendio (clasificación 'Incendio'), una o varias. Auxilio: nunca la de incendio y, si hay
+ * tipos de auxilio, solo causas de esas clasificaciones. No se repite una causa. Lanza ValidacionException.
+ */
+function parteCausas(string $tipo, array $filas, array $tiposAuxilio): array
+{
+    $permitidas = array_unique(array_map(fn($t) => mb_strtolower($t['parte_auxilio_clasificacion']), $tiposAuxilio));
+    $causas = [];
+    $vistas = [];
+    foreach ($filas as $i => $f) {
+        $n = $i + 1;
+        $fila = ['fk_causa_id' => parteEntero($f['fk_causa_id'] ?? null, 'la causa', 1),
+            'parte_causa_clave' => parteTexto($f['parte_causa_clave'] ?? null), 'parte_causa_clasificacion' => parteTexto($f['parte_causa_clasificacion'] ?? null),
+            'parte_causa_descripcion' => parteTexto($f['parte_causa_descripcion'] ?? null), 'parte_causa_especifique' => parteTexto($f['parte_causa_especifique'] ?? null)];
+        if ($fila['parte_causa_descripcion'] === null) {
+            throw new ValidacionException("Posible causa fila $n: seleccione la causa");
+        }
+        $clasificacion = mb_strtolower((string) $fila['parte_causa_clasificacion']);
+        if ($tipo === 'INCENDIO') {
+            if ($fila['parte_causa_clasificacion'] !== null && $clasificacion !== mb_strtolower(PARTE_CAUSA_INCENDIO)) {
+                throw new ValidacionException("Causa fila $n: un parte de incendio usa las causas de incendio");
+            }
+            $fila['parte_causa_clasificacion'] = PARTE_CAUSA_INCENDIO;
+        } else {
+            if ($fila['parte_causa_clasificacion'] === null) {
+                throw new ValidacionException("Posible causa fila $n: seleccione la clasificación");
+            }
+            if ($clasificacion === mb_strtolower(PARTE_CAUSA_INCENDIO)) {
+                throw new ValidacionException("Posible causa fila $n: las causas de incendio van en un parte de incendio");
+            }
+            if ($permitidas && !in_array($clasificacion, $permitidas, true)) {
+                throw new ValidacionException("Posible causa fila $n: \"{$fila['parte_causa_clasificacion']}\" no corresponde a los tipos de auxilio del parte");
+            }
+        }
+        $clave = $clasificacion . '|' . mb_strtolower($fila['parte_causa_descripcion']);
+        if (isset($vistas[$clave])) {
+            throw new ValidacionException("Posible causa fila $n: la causa \"{$fila['parte_causa_descripcion']}\" ya está registrada");
+        }
+        $vistas[$clave] = true;
+        $causas[] = $fila;
+    }
+    return $causas;
+}
+
+/** Afectación humana de una víctima de incendio (vacía o una de PARTE_AFECTACIONES) */
+function parteAfectacion($valor, int $fila): ?string
+{
+    $v = parteTexto($valor);
+    if ($v === null) {
+        return null;
+    }
+    foreach (PARTE_AFECTACIONES as $a) {
+        if (mb_strtolower($a) === mb_strtolower($v)) {
+            return $a;
+        }
+    }
+    throw new ValidacionException("Víctima fila $fila: afectación inválida (" . implode(', ', PARTE_AFECTACIONES) . ')');
+}
+
+/**
+ * Comprueba contra los catálogos lo que la validación pura no puede: cada causa existe y está activa en su clasificación
+ * (completa fk_causa_id) y, al finalizar un incendio, hay al menos una causa salvo falsa alarma, simulacro o inspección.
+ */
+function parteVerificarCatalogos(Database $db, array &$d): void
+{
+    foreach ($d['causas'] as $i => &$c) {
+        $db->query("SELECT causa_id FROM operaciones.tb_partes_catalogo_causas
+                     WHERE lower(causa_clasificacion) = lower(:c) AND lower(causa_descripcion) = lower(:d) AND causa_estado = 'ACTIVO'");
+        $db->bind(':c', $c['parte_causa_clasificacion']);
+        $db->bind(':d', $c['parte_causa_descripcion']);
+        $fila = $db->single();
+        if (!$fila) {
+            throw new ValidacionException('Posible causa fila ' . ($i + 1) . ": \"{$c['parte_causa_descripcion']}\" no está en la lista de {$c['parte_causa_clasificacion']}");
+        }
+        $c['fk_causa_id'] = (int) $fila['causa_id'];
+    }
+    unset($c);
+    $cab = $d['cab'];
+    if ($cab['parte_tipo'] === 'INCENDIO' && $cab['parte_estado'] === 'FINALIZADO' && !$d['causas']) {
+        $db->query('SELECT tipo_incendio_codigo FROM operaciones.tb_partes_catalogo_tipos_incendio WHERE tipo_incendio_id = ANY(CAST(:ids AS int[]))');
+        $db->bind(':ids', '{' . implode(',', array_map('intval', $d['tipos_incendio'])) . '}');
+        $codigos = array_column($db->resultset(), 'tipo_incendio_codigo');
+        if (array_diff($codigos, PARTE_INCENDIO_SIN_CAUSA) || !$codigos) {
+            throw new ValidacionException('Para finalizar el parte de incendio registre al menos una causa');
+        }
+    }
 }
 
 /** Horas de la cabecera a partir de los vehículos: primera salida, primer arribo, último fin de operaciones (HH:MM) */
@@ -699,7 +802,7 @@ function parteEstadisticas(Database $db, string $desde, string $hasta, ?int $est
     $porTipoAuxilio = array_map(fn($x) => ['clasificacion' => $x['clasificacion'], 'subclasificacion' => $x['subclasificacion'], 'partes' => (int) $x['partes']],
         $consulta("SELECT COALESCE(ta.parte_auxilio_clasificacion, 'Sin clasificar') AS clasificacion, COALESCE(ta.parte_auxilio_subclasificacion, '') AS subclasificacion,
                           count(DISTINCT ta.fk_parte_id) AS partes
-                     FROM operaciones.tb_partes_tipos_auxilio ta JOIN b ON b.parte_id = ta.fk_parte_id
+                     FROM operaciones.tb_partes_tipos_auxilio ta JOIN b ON b.parte_id = ta.fk_parte_id AND b.parte_tipo = 'AUXILIO'
                     GROUP BY 1, 2 ORDER BY partes DESC, 1, 2"));
     $porCausa = array_map(fn($x) => ['clasificacion' => $x['clasificacion'], 'descripcion' => $x['descripcion'], 'partes' => (int) $x['partes']],
         $consulta("SELECT COALESCE(c.parte_causa_clasificacion, '') AS clasificacion, c.parte_causa_descripcion AS descripcion, count(DISTINCT c.fk_parte_id) AS partes
@@ -764,9 +867,10 @@ function parteEstadisticasEmergencias(Database $db, string $desde, string $hasta
     $puntos = array_map(fn($x) => ['parte_id' => (int) $x['parte_id'], 'numero' => $x['parte_numero'], 'tipo' => $x['parte_tipo'], 'fecha' => $x['parte_fecha'],
         'lat' => (float) $x['parte_latitud'], 'lng' => (float) $x['parte_longitud'], 'detalle' => $x['detalle']],
         $todos("SELECT parte_id, parte_numero, parte_tipo, parte_fecha::text AS parte_fecha, parte_latitud, parte_longitud,
-                       COALESCE((SELECT string_agg(DISTINCT concat_ws(' / ', ta.parte_auxilio_clasificacion, ta.parte_auxilio_subclasificacion), ', ')
-                                   FROM operaciones.tb_partes_tipos_auxilio ta WHERE ta.fk_parte_id = c.parte_id),
-                                (SELECT string_agg(ti.parte_incendio_clasificacion, ', ') FROM operaciones.tb_partes_tipos_incendio ti WHERE ti.fk_parte_id = c.parte_id),
+                       COALESCE(CASE WHEN parte_tipo = 'INCENDIO'
+                                     THEN (SELECT string_agg(ti.parte_incendio_clasificacion, ', ') FROM operaciones.tb_partes_tipos_incendio ti WHERE ti.fk_parte_id = c.parte_id)
+                                     ELSE (SELECT string_agg(DISTINCT concat_ws(' / ', ta.parte_auxilio_clasificacion, ta.parte_auxilio_subclasificacion), ', ')
+                                             FROM operaciones.tb_partes_tipos_auxilio ta WHERE ta.fk_parte_id = c.parte_id) END,
                                 parte_sector) AS detalle
                   FROM c WHERE parte_latitud IS NOT NULL AND parte_longitud IS NOT NULL ORDER BY parte_fecha DESC LIMIT 2000"));
 
@@ -803,6 +907,9 @@ function parteEstadisticasEmergencias(Database $db, string $desde, string $hasta
                                               FROM operaciones.tb_partes_tipos_incendio ti JOIN c ON c.parte_id = ti.fk_parte_id GROUP BY 1 ORDER BY partes DESC, 1");
             $s['naturalezas'] = $conteo("SELECT na.parte_naturaleza_descripcion AS nombre, NULL AS detalle, count(DISTINCT na.fk_parte_id) AS partes
                                            FROM operaciones.tb_partes_naturalezas na JOIN c ON c.parte_id = na.fk_parte_id GROUP BY 1 ORDER BY partes DESC, 1");
+            // Víctimas según su afectación (asfixia, quemaduras...): cuenta personas, no partes
+            $s['afectaciones'] = $conteo("SELECT COALESCE(v.parte_victima_afectacion, 'Sin registrar') AS nombre, NULL AS detalle, count(*) AS partes
+                                            FROM operaciones.tb_partes_victimas v JOIN c ON c.parte_id = v.fk_parte_id GROUP BY 1 ORDER BY partes DESC, 1");
         } else {
             $s['clasificaciones'] = $conteo("SELECT COALESCE(ta.parte_auxilio_clasificacion, 'Sin clasificar') AS nombre, NULL AS detalle, count(DISTINCT ta.fk_parte_id) AS partes
                                                FROM operaciones.tb_partes_tipos_auxilio ta JOIN c ON c.parte_id = ta.fk_parte_id GROUP BY 1 ORDER BY partes DESC, 1");

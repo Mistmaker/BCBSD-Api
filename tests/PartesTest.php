@@ -58,6 +58,16 @@ final class PartesTest extends TestCase
             'cantidad' => [['insumos' => [['parte_recurso_descripcion' => 'Gasa', 'parte_recurso_cantidad' => 0]]], 'mayor a 0'],
             'coordenadas' => [['parte_latitud' => '95'], 'Coordenadas'],
             'croquis' => [['parte_croquis_url' => 'javascript:alert(1)'], 'http'],
+            'causa de incendio en auxilio' => [['causas' => [['parte_causa_clasificacion' => 'Incendio', 'parte_causa_descripcion' => 'Eléctrica']]], 'parte de incendio'],
+            'causa sin clasificación (auxilio)' => [['causas' => [['parte_causa_descripcion' => 'Otro']]], 'clasificación'],
+            'causa de otra clasificación' => [['tipos_auxilio' => [['parte_auxilio_clasificacion' => 'Rescate']],
+                'causas' => [['parte_causa_clasificacion' => 'Auxilio', 'parte_causa_descripcion' => 'Daño de tubería']]], 'no corresponde a los tipos de auxilio'],
+            'causa repetida' => [['parte_tipo' => 'INCENDIO', 'causas' => [['parte_causa_descripcion' => 'Rayo'], ['parte_causa_descripcion' => 'rayo']]], 'ya está registrada'],
+            'causa de auxilio en incendio' => [['parte_tipo' => 'INCENDIO', 'causas' => [['parte_causa_clasificacion' => 'Rescate', 'parte_causa_descripcion' => 'Caída']]], 'causas de incendio'],
+            'afectación inválida' => [['parte_tipo' => 'INCENDIO', 'victimas' => [['parte_victima_nombres' => 'X', 'parte_victima_afectacion' => 'Golpe']]], 'afectación'],
+            'finalizar auxilio sin tipo' => [['parte_estado' => 'FINALIZADO'], 'tipo de auxilio'],
+            'finalizar incendio sin tipo' => [['parte_tipo' => 'INCENDIO', 'parte_estado' => 'FINALIZADO', 'naturalezas' => [3]], 'tipo de incendio'],
+            'finalizar incendio sin naturaleza' => [['parte_tipo' => 'INCENDIO', 'parte_estado' => 'FINALIZADO', 'tipos_incendio' => [2]], 'naturaleza'],
             'estado anulado' => [['parte_estado' => 'ANULADO'], 'Anular'],
             'aviso posterior' => [['parte_fecha_aviso' => '2026-11-21'], 'posterior'],
         ];
@@ -84,5 +94,31 @@ final class PartesTest extends TestCase
         $this->assertSame('2026-11-20 10:05:00', parteFechaHora('2026-11-20T10:05', 'x'));
         $this->expectException(ValidacionException::class);
         parteFechaHora('2026-02-30T10:05', 'x');
+    }
+
+    public function testCaracteristicasPorTipo(): void
+    {
+        // Incendio: varias causas de la lista de incendio, sin tipo de auxilio, con afectación de víctimas
+        $d = parteValidar($this->base(['parte_tipo' => 'INCENDIO', 'parte_estado' => 'FINALIZADO', 'tipos_incendio' => [2], 'naturalezas' => [1],
+            'tipos_auxilio' => [['parte_auxilio_clasificacion' => 'Auxilio']],
+            'causas' => [['parte_causa_descripcion' => 'Eléctrica'], ['parte_causa_clasificacion' => 'incendio', 'parte_causa_descripcion' => 'Descuido', 'parte_causa_especifique' => 'Vela']],
+            'victimas' => [['parte_victima_nombres' => 'X', 'parte_victima_afectacion' => 'quemaduras']]]), '2026-11-22');
+        $this->assertSame([], $d['tipos_auxilio'], 'el tipo de auxilio no se guarda en un incendio');
+        $this->assertSame(['Incendio', 'Incendio'], array_column($d['causas'], 'parte_causa_clasificacion'));
+        $this->assertSame(['Eléctrica', 'Descuido'], array_column($d['causas'], 'parte_causa_descripcion'));
+        $this->assertSame('Quemaduras', $d['victimas'][0]['parte_victima_afectacion']);
+        $this->assertSame([2], $d['tipos_incendio']);
+
+        // Auxilio: causas de las clasificaciones de sus tipos de auxilio; la afectación de víctimas no aplica
+        $a = parteValidar($this->base(['parte_estado' => 'FINALIZADO', 'tipos_auxilio' => [['parte_auxilio_clasificacion' => 'Rescate'], ['parte_auxilio_clasificacion' => 'Auxilio']],
+            'causas' => [['parte_causa_clasificacion' => 'rescate', 'parte_causa_descripcion' => 'Caída'], ['parte_causa_clasificacion' => 'Auxilio', 'parte_causa_descripcion' => 'Otro']],
+            'victimas' => [['parte_victima_nombres' => 'Y', 'parte_victima_afectacion' => 'Asfixia']],
+            'tipos_incendio' => [2]]), '2026-11-22');
+        $this->assertCount(2, $a['causas']);
+        $this->assertNull($a['victimas'][0]['parte_victima_afectacion']);
+        $this->assertSame([], $a['tipos_incendio']);
+        // Sin tipos de auxilio todavía (parte registrado, no finalizado): se acepta cualquier clasificación de auxilio
+        $r = parteValidar($this->base(['causas' => [['parte_causa_clasificacion' => 'Varios', 'parte_causa_descripcion' => 'Otro']]]), '2026-11-22');
+        $this->assertCount(1, $r['causas']);
     }
 }
