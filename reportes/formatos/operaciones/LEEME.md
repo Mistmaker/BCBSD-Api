@@ -2,7 +2,9 @@
 
 Plantilla HTML del PDF del parte de servicio (spipu/html2pdf). Se puede editar libremente.
 
-- `parte.html`: parte de auxilio (PA) o de incendio (PI), con las secciones y el orden del formato del área operativa.
+- `parte.html`: parte de auxilio (PA) o de incendio (PI) con el formato impreso del área operativa: encabezado
+  "Estación X-1 / lugar", "N.- serie X-1", secciones 1 a 15 con casillas (`parteCasillas()`), firma de la clase de guardia
+  del pelotón y tabla Elaborado / Revisado / Aprobado con nombre y puesto.
   PHP: `reportes/operaciones/parte.php?id=N` (privilegio `OPE_PARTES`); el armado está en `classes/reporteParte.php`.
 - Los marcadores `{{campo}}` se reemplazan con datos ya escapados; los que terminan en `_html` son tablas armadas por el PHP.
 - `<nobreak>` evita que una sección quede partida entre dos páginas.

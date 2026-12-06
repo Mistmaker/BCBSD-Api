@@ -12,6 +12,8 @@ const PARTE_TIPOS = ['AUXILIO', 'INCENDIO'];
 const PARTE_ESTADOS = ['REGISTRADO', 'FINALIZADO', 'ANULADO'];
 /** Clasificación de las causas de incendio en tb_partes_catalogo_causas (lista unificada) */
 const PARTE_CAUSA_INCENDIO = 'Incendio';
+/** Clasificación de las causas de auxilio del formato impreso (lista plana) */
+const PARTE_CAUSA_AUXILIO = 'Auxilio';
 /** Tipos de incendio que no exigen causa al finalizar el parte (no hubo fuego que investigar) */
 const PARTE_INCENDIO_SIN_CAUSA = ['FALSA_ALARMA', 'SIMULACRO', 'INSPECCION_SIRENA_BALIZA', 'INSPECCION_SIN_SIRENA_BALIZA'];
 /** Afectación humana de las víctimas en los partes de incendio (tb_partes_catalogo_causas_afectacion_humana) */
@@ -284,14 +286,20 @@ function parteValidar(object $p, ?string $hoy = null): array
             'parte_auxilio_subclasificacion' => parteTexto($f['parte_auxilio_subclasificacion'] ?? null), 'parte_auxilio_uso_tipo' => parteTexto($f['parte_auxilio_uso_tipo'] ?? null),
             'parte_auxilio_especifique' => parteTexto($f['parte_auxilio_especifique'] ?? null)];
         if ($fila['parte_auxilio_clasificacion'] === null) {
-            throw new ValidacionException('Tipo de auxilio fila ' . ($i + 1) . ': seleccione la clasificación');
+            throw new ValidacionException('Tipo de auxilio fila ' . ($i + 1) . ': seleccione el tipo');
         }
+        if (in_array(mb_strtolower($fila['parte_auxilio_clasificacion']), array_map(fn($t) => mb_strtolower($t['parte_auxilio_clasificacion']), $tiposAuxilio), true)) {
+            throw new ValidacionException("Tipo de auxilio \"{$fila['parte_auxilio_clasificacion']}\" repetido");
+        }
+        // Formato impreso: el tipo es un elemento de la lista (sin subclasificación ni uso)
+        $fila['parte_auxilio_subclasificacion'] = $fila['parte_auxilio_subclasificacion'] ?? '';
+        $fila['parte_auxilio_uso_tipo'] = $fila['parte_auxilio_uso_tipo'] ?? '';
         $tiposAuxilio[] = $fila;
     }
     if ($tipo === 'INCENDIO') {
         $tiposAuxilio = []; // el tipo de auxilio no aplica a un incendio
     }
-    $causas = parteCausas($tipo, parteFilas($p, 'causas'), $tiposAuxilio);
+    $causas = parteCausas($tipo, parteFilas($p, 'causas'));
     $recursos = [];
     foreach (PARTE_RECURSOS as $clave => [, $tipoRecurso]) {
         $recursos[$clave] = [];
@@ -361,10 +369,12 @@ function parteValidar(object $p, ?string $hoy = null): array
         'parte_danios_materiales' => parteTextoLargo(prop($p, 'parte_danios_materiales')) ?? 'NINGUNO',
         'parte_descripcion_operaciones' => $descripcion,
         'parte_novedades' => parteTextoLargo(prop($p, 'parte_novedades')),
+        'parte_observaciones' => parteTextoLargo(prop($p, 'parte_observaciones')),
         'parte_latitud' => $lat, 'parte_longitud' => $lng,
         'parte_causante_identificado' => parteBool(prop($p, 'parte_causante_identificado')),
         'parte_anexo_requerido' => parteBool(prop($p, 'parte_anexo_requerido')),
         'parte_visita_inspectores' => parteBool(prop($p, 'parte_visita_inspectores')),
+        'fk_peloton_id' => parteEntero(prop($p, 'fk_peloton_id'), 'el pelotón', 1),
         'parte_fecha_entrega' => parteFecha(prop($p, 'parte_fecha_entrega'), 'la fecha de entrega'),
         'parte_total_muertos' => count($fallecidos), 'parte_total_heridos' => count($victimas),
         'parte_mapa_tipo' => in_array(strtoupper((string) prop($p, 'parte_mapa_tipo', 'CALLES')), MAPA_TIPOS, true)
@@ -377,7 +387,10 @@ function parteValidar(object $p, ?string $hoy = null): array
                  'parte_afectado_arrendatario', 'parte_afectado_otros', 'parte_lugar_posible_inicio', 'parte_personas_institucion',
                  'parte_nombre_representante', 'parte_propietario_afectado', 'parte_datos_adicionales', 'parte_nombre_causante',
                  'parte_otros_datos_causante', 'parte_naturaleza_especifique', 'parte_visita_inspectores_motivo', 'parte_croquis_url',
-                 'parte_elaborado_por', 'parte_revisado_por', 'parte_aprobado_por', 'parte_entregado_a', 'parte_entregado_identificacion'] as $c) {
+                 'parte_elaborado_por', 'parte_revisado_por', 'parte_aprobado_por', 'parte_entregado_a', 'parte_entregado_identificacion',
+                 // Campos del formato impreso
+                 'parte_tipo_especifique', 'parte_causa_especifique', 'parte_lugar_inicio_especifique', 'parte_traslado_especifique',
+                 'parte_elaborado_cargo', 'parte_revisado_cargo', 'parte_aprobado_cargo'] as $c) {
         $cab[$c] = $texto($c);
     }
     if ($cab['parte_croquis_url'] !== null && !preg_match('#^https?://#i', $cab['parte_croquis_url'])) {
@@ -402,13 +415,12 @@ function parteValidar(object $p, ?string $hoy = null): array
 }
 
 /**
- * Posibles causas según el tipo de parte (filas ya sin las vacías).
- * Incendio: solo la lista de incendio (clasificación 'Incendio'), una o varias. Auxilio: nunca la de incendio y, si hay
- * tipos de auxilio, solo causas de esas clasificaciones. No se repite una causa. Lanza ValidacionException.
+ * Causas según el tipo de parte (filas ya sin las vacías), cada una de la lista de su tipo en el formato impreso:
+ * incendio -> clasificación 'Incendio'; auxilio -> clasificación 'Auxilio'. Una o varias, sin repetir. Lanza ValidacionException.
  */
-function parteCausas(string $tipo, array $filas, array $tiposAuxilio): array
+function parteCausas(string $tipo, array $filas): array
 {
-    $permitidas = array_unique(array_map(fn($t) => mb_strtolower($t['parte_auxilio_clasificacion']), $tiposAuxilio));
+    $propia = $tipo === 'INCENDIO' ? PARTE_CAUSA_INCENDIO : PARTE_CAUSA_AUXILIO;
     $causas = [];
     $vistas = [];
     foreach ($filas as $i => $f) {
@@ -417,28 +429,16 @@ function parteCausas(string $tipo, array $filas, array $tiposAuxilio): array
             'parte_causa_clave' => parteTexto($f['parte_causa_clave'] ?? null), 'parte_causa_clasificacion' => parteTexto($f['parte_causa_clasificacion'] ?? null),
             'parte_causa_descripcion' => parteTexto($f['parte_causa_descripcion'] ?? null), 'parte_causa_especifique' => parteTexto($f['parte_causa_especifique'] ?? null)];
         if ($fila['parte_causa_descripcion'] === null) {
-            throw new ValidacionException("Posible causa fila $n: seleccione la causa");
+            throw new ValidacionException("Causa fila $n: seleccione la causa");
         }
-        $clasificacion = mb_strtolower((string) $fila['parte_causa_clasificacion']);
-        if ($tipo === 'INCENDIO') {
-            if ($fila['parte_causa_clasificacion'] !== null && $clasificacion !== mb_strtolower(PARTE_CAUSA_INCENDIO)) {
-                throw new ValidacionException("Causa fila $n: un parte de incendio usa las causas de incendio");
-            }
-            $fila['parte_causa_clasificacion'] = PARTE_CAUSA_INCENDIO;
-        } else {
-            if ($fila['parte_causa_clasificacion'] === null) {
-                throw new ValidacionException("Posible causa fila $n: seleccione la clasificación");
-            }
-            if ($clasificacion === mb_strtolower(PARTE_CAUSA_INCENDIO)) {
-                throw new ValidacionException("Posible causa fila $n: las causas de incendio van en un parte de incendio");
-            }
-            if ($permitidas && !in_array($clasificacion, $permitidas, true)) {
-                throw new ValidacionException("Posible causa fila $n: \"{$fila['parte_causa_clasificacion']}\" no corresponde a los tipos de auxilio del parte");
-            }
+        if ($fila['parte_causa_clasificacion'] !== null && mb_strtolower($fila['parte_causa_clasificacion']) !== mb_strtolower($propia)) {
+            throw new ValidacionException($tipo === 'INCENDIO' ? "Causa fila $n: un parte de incendio usa las causas de incendio"
+                : "Causa fila $n: un parte de auxilio usa las causas de auxilio (las de incendio van en un parte de incendio)");
         }
-        $clave = $clasificacion . '|' . mb_strtolower($fila['parte_causa_descripcion']);
+        $fila['parte_causa_clasificacion'] = $propia;
+        $clave = mb_strtolower($fila['parte_causa_descripcion']);
         if (isset($vistas[$clave])) {
-            throw new ValidacionException("Posible causa fila $n: la causa \"{$fila['parte_causa_descripcion']}\" ya está registrada");
+            throw new ValidacionException("Causa fila $n: la causa \"{$fila['parte_causa_descripcion']}\" ya está registrada");
         }
         $vistas[$clave] = true;
         $causas[] = $fila;
@@ -467,6 +467,20 @@ function parteAfectacion($valor, int $fila): ?string
  */
 function parteVerificarCatalogos(Database $db, array &$d): void
 {
+    foreach ($d['tipos_auxilio'] as $i => &$t) {
+        $db->query("SELECT tipo_auxilio_id FROM operaciones.tb_partes_catalogo_tipos_auxilio
+                     WHERE lower(tipo_auxilio_clasificacion) = lower(:c) AND tipo_auxilio_subclasificacion = COALESCE(:s, '')
+                       AND tipo_auxilio_uso_tipo = COALESCE(:u, '') AND tipo_auxilio_estado = 'ACTIVO' ORDER BY tipo_auxilio_clave LIMIT 1");
+        $db->bind(':c', $t['parte_auxilio_clasificacion']);
+        $db->bind(':s', $t['parte_auxilio_subclasificacion']);
+        $db->bind(':u', $t['parte_auxilio_uso_tipo']);
+        $fila = $db->single();
+        if (!$fila) {
+            throw new ValidacionException('Tipo de auxilio fila ' . ($i + 1) . ": \"{$t['parte_auxilio_clasificacion']}\" no está en la lista del formato");
+        }
+        $t['fk_tipo_auxilio_id'] = (int) $fila['tipo_auxilio_id'];
+    }
+    unset($t);
     foreach ($d['causas'] as $i => &$c) {
         $db->query("SELECT causa_id FROM operaciones.tb_partes_catalogo_causas
                      WHERE lower(causa_clasificacion) = lower(:c) AND lower(causa_descripcion) = lower(:d) AND causa_estado = 'ACTIVO'");
@@ -958,4 +972,87 @@ function parteActualizarMapa(Database $db, int $id, ?callable $tile = null): ?bo
     $db->bind(':id', $id);
     $db->execute();
     return true;
+}
+
+/**
+ * Índice (0..n-1) del pelotón de guardia en una rotación: desde $inicio ('Y-m-d H:i', primer pelotón) cada pelotón cubre
+ * $horas seguidas y luego descansa (n-1)·$horas (24/48 con 3 pelotones; 48/96 en estaciones lejanas). Funciona antes del
+ * inicio también (rotación hacia atrás). $momento: 'Y-m-d H:i'.
+ */
+function parteTurno(string $inicio, int $horas, int $pelotones, string $momento): int
+{
+    if ($pelotones <= 1 || $horas <= 0) {
+        return 0;
+    }
+    $turnos = (int) floor((strtotime($momento) - strtotime($inicio)) / ($horas * 3600));
+    return (($turnos % $pelotones) + $pelotones) % $pelotones;
+}
+
+/**
+ * Pelotón de guardia de la unidad en una fecha y hora, según el distributivo ACTIVO que la cubra y la jornada de la unidad
+ * (tthh.tb_jornadas_trabajo de 24 horas o más = rotativa). null si no hay distributivo o la unidad no tiene pelotones en él.
+ * Devuelve distributivo, pelotón, jornada, inicio y fin del turno y el personal del pelotón (en funciones).
+ */
+function parteGuardia(Database $db, int $estacionId, string $fecha, string $hora): ?array
+{
+    $momento = "$fecha " . substr($hora, 0, 5);
+    $db->query("SELECT d.distributivo_id, d.distributivo_codigo, d.distributivo_periodo_inicio::text AS inicio,
+                       COALESCE(NULLIF(d.distributivo_ingreso_guardia, ''), '08:00') AS ingreso, COALESCE(j.jornada_horas_dia, CASE WHEN COALESCE(e.estacion_tipo, 'ESTACION') IN ('ESTACION', 'GRUPO') THEN 24 ELSE 8 END) AS horas,
+                       j.jornada_nombre, e.estacion_nombre
+                  FROM operaciones.tb_distributivo d
+                  JOIN operaciones.tb_estaciones e ON e.estacion_id = :e
+                  LEFT JOIN tthh.tb_jornadas_trabajo j ON j.jornada_id = e.fk_jornada_id
+                 WHERE COALESCE(d.distributivo_estado, 'ACTIVO') = 'ACTIVO' AND d.distributivo_periodo_inicio <= CAST(:f AS date)
+                   AND (d.distributivo_periodo_cierre IS NULL OR d.distributivo_periodo_cierre >= CAST(:f2 AS date))
+                   AND EXISTS (SELECT 1 FROM operaciones.tb_distributivo_peloton dp JOIN operaciones.tb_pelotones pl ON pl.peloton_id = dp.fk_peloton_id
+                                WHERE dp.fk_distributivo_id = d.distributivo_id AND pl.fk_estacion_id = e.estacion_id)
+                 ORDER BY d.distributivo_periodo_inicio DESC, d.distributivo_id DESC LIMIT 1");
+    $db->bind(':e', $estacionId);
+    $db->bind(':f', $fecha);
+    $db->bind(':f2', $fecha);
+    $dist = $db->single();
+    if (!$dist) {
+        return null;
+    }
+    $db->query("SELECT dp.dist_pelo_id, p.peloton_id, p.peloton_nombre FROM operaciones.tb_distributivo_peloton dp
+                  JOIN operaciones.tb_pelotones p ON p.peloton_id = dp.fk_peloton_id
+                 WHERE dp.fk_distributivo_id = :d AND p.fk_estacion_id = :e AND COALESCE(p.peloton_estado, 'ACTIVO') = 'ACTIVO'
+                 ORDER BY p.peloton_id");
+    $db->bind(':d', (int) $dist['distributivo_id']);
+    $db->bind(':e', $estacionId);
+    $pelotones = $db->resultset();
+    if (!$pelotones) {
+        return null;
+    }
+    $horas = (int) $dist['horas'];
+    $rotativa = $horas >= 24;
+    $inicio = $dist['inicio'] . ' ' . substr($dist['ingreso'], 0, 5);
+    $i = $rotativa ? parteTurno($inicio, $horas, count($pelotones), $momento) : 0;
+    $p = $pelotones[$i];
+    $desde = $hasta = null;
+    if ($rotativa) {
+        $turnos = (int) floor((strtotime($momento) - strtotime($inicio)) / ($horas * 3600));
+        $desde = date('Y-m-d H:i', strtotime($inicio) + $turnos * $horas * 3600);
+        $hasta = date('Y-m-d H:i', strtotime($desde) + $horas * 3600);
+    }
+    $db->query("SELECT DISTINCT ON (pp.fk_personal_id) pp.fk_personal_id AS personal_id, concat(pe.persona_apellidos, ' ', pe.persona_nombres) AS nombre,
+                       pu.puesto_nombre, t.tropa_cargo
+                  FROM operaciones.tb_tropas t
+                  JOIN tthh.tb_personal_puestos pp ON pp.ppersonal_id = t.fk_personal_id AND pp.ppersonal_estado = 'EN FUNCIONES'
+                  JOIN tthh.tb_personal pr ON pr.personal_id = pp.fk_personal_id
+                  JOIN resources.tb_personas pe ON pe.persona_id = pr.fk_persona_id
+                  LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+                 WHERE t.fk_dist_pelo_id = :dp AND COALESCE(t.tropa_estado, 'ACTIVO') = 'ACTIVO'
+                 ORDER BY pp.fk_personal_id, t.tropa_id");
+    $db->bind(':dp', (int) $p['dist_pelo_id']);
+    $personal = $db->resultset();
+    usort($personal, fn($a, $b) => strcmp($a['nombre'], $b['nombre']));
+    return [
+        'distributivo_id' => (int) $dist['distributivo_id'], 'distributivo_codigo' => $dist['distributivo_codigo'],
+        'estacion' => $dist['estacion_nombre'], 'jornada' => $dist['jornada_nombre'], 'jornada_horas' => $horas, 'rotativa' => $rotativa,
+        'peloton_id' => (int) $p['peloton_id'], 'peloton_nombre' => $p['peloton_nombre'], 'pelotones' => count($pelotones),
+        'guardia_desde' => $desde, 'guardia_hasta' => $hasta,
+        'personal' => array_map(fn($x) => ['personal_id' => (int) $x['personal_id'], 'nombre' => $x['nombre'], 'puesto_nombre' => $x['puesto_nombre'],
+            'cargo' => $x['tropa_cargo']], $personal),
+    ];
 }

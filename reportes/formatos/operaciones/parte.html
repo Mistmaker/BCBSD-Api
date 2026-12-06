@@ -1,83 +1,108 @@
 {{anulado_html}}
-<table style="width:100%;margin-bottom:2mm;">
+<table class="enc">
     <tr>
-        <td style="width:60%;font-size:15px;font-weight:bold;">{{titulo}}</td>
-        <td style="width:40%;text-align:right;font-size:11px;"><b>N.º {{numero}}</b><br><span style="font-size:8px;">{{estacion}} · Estado: {{estado}}</span></td>
+        <td style="width:62mm;" class="unidad">{{unidad}}<br><span style="font-size:13px;">{{unidad_lugar}}</span></td>
+        <td style="width:62mm;text-align:center;vertical-align:bottom;font-size:14px;font-weight:bold;">{{titulo}}</td>
+        <td style="width:46mm;text-align:right;vertical-align:bottom;font-size:13px;font-weight:bold;">N.-&nbsp;&nbsp;{{serie}}&nbsp;&nbsp;&nbsp;{{unidad_codigo}}</td>
     </tr>
 </table>
-<table class="t">
-    <tr><td style="width:18%;"><b>Fecha:</b></td><td style="width:42%;">{{fecha_texto}}</td>
-        <td style="width:18%;"><b>Clase de día:</b></td><td style="width:22%;">{{tipo_dia}}</td></tr>
-    <tr><td><b>Código de salida:</b></td><td>{{codigo_salida}}</td><td><b>Pelotón:</b></td><td>{{grupo}}</td></tr>
+
+<table class="f">
+    <tr><td class="c" style="width:164mm;"><div class="sec">1. Datos Generales:</div>
+        <span class="n">Fecha:</span>&nbsp; Año: <u>&nbsp;{{anio}}&nbsp;</u>&nbsp;&nbsp; Mes: <u>&nbsp;{{mes}}&nbsp;</u>&nbsp;&nbsp; Día: <u>&nbsp;{{dia}}&nbsp;</u>
+        &nbsp;&nbsp;&nbsp;{{dias_html}}
+        <table class="cs"><tr><td style="width:20mm;"><span class="n">Clase de día:</span></td><td style="width:126mm;">{{clase_dia_html}}</td></tr></table>
+    </td></tr>
 </table>
 
-<div class="seccion">DATOS GENERALES</div>
-<table class="t">
-    <tr><td style="width:22%;"><b>Forma de aviso a central:</b></td><td style="width:28%;">{{forma_aviso}}</td>
-        <td style="width:20%;"><b>Provincia:</b></td><td style="width:30%;">{{provincia}}</td></tr>
-    <tr><td><b>Responsable de despacho:</b></td><td>{{despacho}}</td><td><b>Cantón:</b></td><td>{{canton}}</td></tr>
-    <tr><td><b>Fecha y hora del aviso:</b></td><td>{{aviso}}</td><td><b>Zona:</b></td><td>{{zona}}</td></tr>
-    <tr><td><b>Transferencia del ECU:</b></td><td>{{transferencia}}</td><td><b>Parroquia:</b></td><td>{{parroquia}}</td></tr>
-    <tr><td><b>Información del alertante:</b></td><td>{{alertante}}</td><td><b>Calle principal:</b></td><td>{{calle_principal}}</td></tr>
-    <tr><td><b>Apoyo requerido:</b></td><td>{{apoyo}}</td><td><b>Calle secundaria:</b></td><td>{{calle_secundaria}}</td></tr>
-    <tr><td><b>Tiempo de respuesta:</b></td><td>{{respuesta}}</td><td><b>Número / sector:</b></td><td>{{numero_sector}}</td></tr>
-    <tr><td colspan="2"></td><td><b>Punto de referencia:</b></td><td>{{referencia}}</td></tr>
-</table>
-
-<nobreak><div class="seccion">PERSONAL QUE ATENDIÓ LA EMERGENCIA</div>
-{{personal_html}}</nobreak>
-
-<nobreak><div class="seccion">RECURSOS</div>
-{{vehiculos_html}}</nobreak>
-
-{{auxilio_causas_html}}
-
-{{recursos_html}}
-
-<nobreak><div class="seccion">PERSONAS / INSTITUCIONES ASISTIDAS</div>
-{{asistidas_html}}</nobreak>
-
-<nobreak><div class="seccion">VÍCTIMAS</div>
-{{victimas_html}}</nobreak>
-
-<nobreak><div class="seccion">FALLECIDOS</div>
-{{fallecidos_html}}</nobreak>
-
-{{incendio_html}}
-
-<nobreak><div class="seccion">DAÑOS MATERIALES</div>
-<div class="caja">{{danios}}</div></nobreak>
-
-<div class="seccion">DESCRIPCIÓN DE OPERACIONES</div>
-<div class="caja" style="text-align:justify;">{{descripcion}}</div>
-
-<nobreak><div class="seccion">CROQUIS Y NOVEDADES</div>
-<table class="t">
+<table class="f">
     <tr>
-        <td style="width:106mm;vertical-align:top;">{{mapa_html}}</td>
-        <td style="width:52mm;vertical-align:top;">
-            <b>Latitud:</b> {{latitud}}<br><b>Longitud:</b> {{longitud}}
-            {{qr_html}}
+        <td class="c" style="width:84mm;">
+            <div class="sec">2. Auxilio atendido por:</div>
+            <table class="d">
+                <tr><td style="width:27mm;">Estación de bomberos:</td><td style="width:50mm;" class="v">{{estacion}}</td></tr>
+                <tr><td>Grupo/Pelotón de Guardia:</td><td class="v">{{peloton}}</td></tr>
+                <tr><td>Unidad (es) / Vehículo (s):</td><td class="v">{{unidades}}</td></tr>
+                <tr><td>Personal que concurrió:</td><td class="v">{{personal_linea}}</td></tr>
+                {{personal_filas}}
+            </table>
+        </td>
+        <td class="c" style="width:80mm;">
+            <div class="sec">3. Forma de aviso: <span style="font-weight:normal;">&nbsp;{{aviso_html}}</span></div>
+            <table class="d">
+                <tr><td style="width:27mm;">Especificación:</td><td style="width:45mm;" class="v">{{especificacion}}</td></tr>
+                <tr><td>Salida del Personal/Unidad (es):</td><td class="v" style="text-align:right;"><span class="n">Clave&nbsp; {{clave}}</span></td></tr>
+            </table>
+            <table class="d">
+                <tr><td style="width:36mm;"></td><td style="width:18mm;text-align:center;"><span class="n">Hora</span></td><td style="width:18mm;text-align:center;"><span class="n">Minutos</span></td></tr>
+                {{horas_html}}
+            </table>
         </td>
     </tr>
 </table>
-<table class="t">
+
+<table class="f">
+    <tr><td class="c" style="width:164mm;">
+        <table class="cs"><tr><td style="width:27mm;">Apoyo requerido:</td><td style="width:119mm;">{{apoyo_sino_html}}</td></tr>
+        <tr><td>Compañías / Vehículos:</td><td><span class="v">{{companias}}</span></td></tr>
+        <tr><td>Apoyo adicional:</td><td>{{apoyo_html}}</td></tr></table>
+    </td></tr>
+</table>
+
+<table class="f">
+    <tr><td class="c" style="width:164mm;">
+        <table class="d">
+            <tr><td style="width:22mm;" class="sec">4. Localización:</td>
+                <td style="width:14mm;"><span class="n">Provincia:</span></td><td style="width:31mm;" class="v">{{provincia}}</td>
+                <td style="width:13mm;"><span class="n">Cantón:</span></td><td style="width:29mm;" class="v">{{canton}}</td>
+                <td style="width:14mm;"><span class="n">Parroquia:</span></td><td style="width:29mm;" class="v">{{parroquia}}</td></tr>
+            <tr><td><span class="n">Dirección:</span></td><td colspan="4" class="v">{{direccion}}</td><td><span class="n">Teléfono:</span></td><td class="v">{{telefono}}</td></tr>
+            <tr><td><span class="n">Sector No.:</span></td><td colspan="4" class="v">{{sector}}</td><td colspan="2">{{zona_html}}</td></tr>
+            <tr><td><span class="n">Otros Datos:</span></td><td colspan="6" class="v">{{referencia}}</td></tr>
+        </table>
+    </td></tr>
+</table>
+
+{{cuerpo_tipo_html}}
+
+<table class="f">
+    <tr><td class="c" style="width:164mm;height:26mm;text-align:justify;"><div class="sec">{{n_descripcion}}. Descripción de operaciones:</div>{{descripcion}}</td></tr>
+</table>
+
+{{danios_html}}
+
+<nobreak><table class="f">
     <tr>
-        <td style="width:164mm;"><b>Novedades (personal, vehículos, equipo, material):</b> {{novedades}}
-            <br><b>Solicita visita de inspectores:</b> {{inspectores}}</td>
+        <td class="c" style="width:90mm;"><span class="sec">{{n_material}}. Material y equipo empleado:</span><br>{{material}}</td>
+        <td class="c" style="width:74mm;"><span class="sec">{{n_observaciones}}. Observaciones:</span> {{observaciones}}{{inspectores_html}}</td>
+    </tr>
+</table>
+
+<table class="f">
+    <tr>
+        <td class="c" style="width:90mm;"><div class="sec">{{n_croquis}}. Croquis de {{croquis_de}}</div>
+            <table class="d"><tr><td style="width:84mm;">{{mapa_html}}</td></tr>
+                <tr><td style="font-size:7px;">Lat. {{latitud}} · Long. {{longitud}}</td></tr></table></td>
+        <td class="c" style="width:74mm;"><span class="sec">{{n_novedades}}. Novedades (personal, vehículos, equipo, material)</span><br><br>{{novedades}}{{qr_html}}</td>
     </tr>
 </table></nobreak>
 
-<nobreak><table class="t" style="margin-top:4mm;">
-    <tr><th style="width:33%;">Elaborado por:</th><th style="width:34%;">Revisado por:</th><th style="width:33%;">Aprobado por:</th></tr>
-    <tr><td style="width:33%;height:18mm;"></td><td style="width:34%;"></td><td style="width:33%;"></td></tr>
-    <tr><td style="width:33%;text-align:center;font-size:8px;">{{elaborado}}</td><td style="width:34%;text-align:center;font-size:8px;">{{revisado}}</td>
-        <td style="width:33%;text-align:center;font-size:8px;">{{aprobado}}</td></tr>
-</table>
-
-<div class="seccion" style="background:#d0d0d0;">PARTE ENTREGADO A:</div>
-<table class="t">
-    <tr><th style="width:40%;">Apellidos y nombres</th><th style="width:22%;">Cédula de ciudadanía</th><th style="width:16%;">Fecha</th><th style="width:22%;">Firma</th></tr>
-    <tr><td style="width:40%;height:12mm;">{{entregado_a}}</td><td style="width:22%;">{{entregado_cedula}}</td><td style="width:16%;">{{entregado_fecha}}</td><td style="width:22%;"></td></tr>
-</table>
-</nobreak>
+<nobreak><table class="f">
+    <tr><td class="c" style="width:164mm;text-align:right;padding-top:3mm;border-bottom:none;">{{ciudad}}, a <u>&nbsp;&nbsp;{{dia}}&nbsp;&nbsp;</u> de <u>&nbsp;&nbsp;{{mes}}&nbsp;&nbsp;</u> de <u>&nbsp;&nbsp;{{anio}}&nbsp;&nbsp;</u></td></tr>
+    <tr><td class="c" style="text-align:center;padding-top:14mm;border-top:none;border-bottom:none;">________________________________________<br>{{mando}}<br><span class="n">{{mando_cargo}}</span></td></tr>
+    <tr><td class="c" style="padding-top:4mm;border-top:none;border-bottom:none;">
+        <table class="firmas">
+            <tr><th style="width:20mm;">ACCIÓN</th><th style="width:45mm;">NOMBRE</th><th style="width:54mm;">PUESTO</th><th style="width:31mm;">FIRMA</th></tr>
+            <tr><td>Elaborado por:</td><td>{{elaborado}}</td><td>{{elaborado_cargo}}</td><td></td></tr>
+            <tr><td>Revisado por:</td><td>{{revisado}}</td><td>{{revisado_cargo}}</td><td></td></tr>
+            <tr><td>Aprobado por:</td><td>{{aprobado}}</td><td>{{aprobado_cargo}}</td><td></td></tr>
+        </table>
+    </td></tr>
+    <tr><td class="c" style="padding-top:3mm;border-top:none;">
+        <table class="d">
+            <tr><td style="width:36mm;"><span class="n">{{entregado_titulo}}</span></td><td style="width:14mm;"><span class="n">Nombre:</span></td><td style="width:47mm;" class="v">{{entregado_a}}</td>
+                <td style="width:22mm;"><span class="n">Firma:</span></td><td style="width:32mm;" class="v"></td></tr>
+            <tr><td></td><td><span class="n">C.I.:</span></td><td class="v">{{entregado_cedula}}</td><td><span class="n">Fecha de Entrega:</span></td><td class="v">{{entregado_fecha}}</td></tr>
+        </table>
+    </td></tr>
+</table></nobreak>

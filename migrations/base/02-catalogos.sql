@@ -4,7 +4,8 @@
 -- Los menús (admin.tb_roles) se cargan por ruta. Las referencias a otros catálogos se buscan por nombre.
 -- =============================================================================
 
--- operaciones.tb_estaciones: solo si está vacía
+-- operaciones.tb_estaciones: solo si está vacía. Tipos: ESTACION y GRUPO atienden emergencias; ESCUELA, UNIDAD (voluntarios) y
+-- APOYO (áreas administrativas) reciben apoyo de personal operativo. En una base existente se agregan en Operaciones > Estaciones.
 DO $catalogo$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones) THEN
@@ -28,8 +29,16 @@ BEGIN
          WHERE NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones x WHERE x.estacion_nombre IS NOT DISTINCT FROM 'Grupo de Canes');
         INSERT INTO operaciones.tb_estaciones (estacion_nombre, estacion_tipo) SELECT 'Grupo de Drones', 'GRUPO'
          WHERE NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones x WHERE x.estacion_nombre IS NOT DISTINCT FROM 'Grupo de Drones');
-        INSERT INTO operaciones.tb_estaciones (estacion_nombre, estacion_tipo) SELECT 'Escuela EFEESB', 'DIRECCION'
+        INSERT INTO operaciones.tb_estaciones (estacion_nombre, estacion_tipo) SELECT 'Escuela EFEESB', 'ESCUELA'
          WHERE NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones x WHERE x.estacion_nombre IS NOT DISTINCT FROM 'Escuela EFEESB');
+        INSERT INTO operaciones.tb_estaciones (estacion_nombre, estacion_tipo) SELECT 'Unidad de Bomberos Voluntarios', 'UNIDAD'
+         WHERE NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones x WHERE x.estacion_nombre IS NOT DISTINCT FROM 'Unidad de Bomberos Voluntarios');
+        INSERT INTO operaciones.tb_estaciones (estacion_nombre, estacion_tipo) SELECT 'Jefatura de Bomberos', 'APOYO'
+         WHERE NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones x WHERE x.estacion_nombre IS NOT DISTINCT FROM 'Jefatura de Bomberos');
+        INSERT INTO operaciones.tb_estaciones (estacion_nombre, estacion_tipo) SELECT 'Subjefatura de Bomberos', 'APOYO'
+         WHERE NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones x WHERE x.estacion_nombre IS NOT DISTINCT FROM 'Subjefatura de Bomberos');
+        INSERT INTO operaciones.tb_estaciones (estacion_nombre, estacion_tipo) SELECT 'Unidad de Prevención e Ingeniería del Fuego', 'APOYO'
+         WHERE NOT EXISTS (SELECT 1 FROM operaciones.tb_estaciones x WHERE x.estacion_nombre IS NOT DISTINCT FROM 'Unidad de Prevención e Ingeniería del Fuego');
     END IF;
 END
 $catalogo$;

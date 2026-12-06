@@ -1,6 +1,6 @@
 <?php
 /*
- * PDF del parte de servicio con las secciones y el orden del formato del área operativa (Excel CBSD-PA / CBSD-PI).
+ * PDF del parte de servicio con el formato impreso del área operativa (PARTE DE AUXILIO / PARTE DE INCENDIO, N.- serie X-1).
  * Plantilla editable: reportes/formatos/operaciones/parte.html (ver LEEME.md de esa carpeta).
  */
 require_once __DIR__ . '/partes.php';
@@ -61,23 +61,81 @@ function parteTabla(array $columnas, array $filas, string $vacio = 'Ninguno'): s
     return $h . '</table>';
 }
 
+/** Casilla del formato impreso: cuadro vacío o relleno */
+function parteCasilla(bool $marcada): string
+{
+    return '<div class="' . ($marcada ? 'cxsi' : 'cx') . '"></div>';
+}
+
+function parteIgual(?string $a, ?string $b): bool
+{
+    return mb_strtolower(trim((string) $a)) === mb_strtolower(trim((string) $b));
+}
+
 /**
- * HTML completo del parte (cabecera institucional + cuerpo). null si no existe.
- * Devuelve ['html' => ..., 'titulo' => 'Parte de auxilio CBSD-PA-X1-2026-0001'].
+ * Fila o cuadrícula de casillas como en el formato: [etiqueta][casilla] por opción, $columnas por fila.
+ * $marcadas: textos marcados (sin distinguir mayúsculas) o posiciones (int). $ancho: ancho total en mm.
+ */
+function parteCasillas(array $opciones, array $marcadas, int $columnas, float $ancho = 150): string
+{
+    $celda = round($ancho / max(1, $columnas), 1);
+    $h = '<table class="cs">';
+    foreach (array_chunk(array_values($opciones), $columnas, true) as $fila) {
+        $h .= '<tr>';
+        foreach ($fila as $i => $op) {
+            $marcada = (bool) array_filter($marcadas, fn($m) => is_int($m) ? $m === $i : parteIgual($m, $op));
+            $h .= '<td style="width:' . ($celda - 6) . 'mm;">' . e($op) . '</td><td style="width:6mm;">' . parteCasilla($marcada) . '</td>';
+        }
+        $h .= str_repeat('<td style="width:' . ($celda - 6) . 'mm;"></td><td style="width:6mm;"></td>', $columnas - count($fila)) . '</tr>';
+    }
+    return $h . '</table>';
+}
+
+/** Hora en casillas por dígito (09:25 -> |0|9| |2|5|) */
+function parteHoraCasillas(?string $hora): string
+{
+    $hora = $hora ? substr(str_replace('T', ' ', $hora), -8, 5) : '';
+    if (strlen($hora) > 5 || !preg_match('/^\d{2}:\d{2}$/', $hora)) {
+        $hora = preg_match('/(\d{2}):(\d{2})/', (string) $hora, $m) ? $m[0] : '';
+    }
+    $d = $hora ? [$hora[0], $hora[1], $hora[3], $hora[4]] : ['', '', '', ''];
+    $c = fn($x) => '<td class="dg">' . $x . '</td>';
+    return '<td style="width:20mm;"><table class="dgs"><tr>' . $c($d[0]) . $c($d[1]) . '</tr></table></td>'
+        . '<td style="width:20mm;"><table class="dgs"><tr>' . $c($d[2]) . $c($d[3]) . '</tr></table></td>';
+}
+
+/** Hora (HH:MM) de un timestamp o time; null si no hay */
+function parteHoraDe(?string $v): ?string
+{
+    if (!$v) {
+        return null;
+    }
+    return preg_match('/(\d{2}):(\d{2})/', $v, $m) ? $m[0] : null;
+}
+
+/**
+ * HTML completo del parte con el formato impreso del área operativa (PARTE DE AUXILIO / PARTE DE INCENDIO, N.- serie X-1).
+ * null si no existe. Devuelve ['html' => ..., 'titulo' => 'Parte de auxilio CBSD-PA-X1-2026-0001'].
  */
 function parteReporteHtml(Database $db, int $id): ?array
 {
     $inst = reporteInstitucion($db);
+    // Parámetros antes de otras consultas (la clase Database comparte una sentencia)
+    $lugaresInicio = parteLista(parametro($db, 'OPE_PARTE_LUGARES_INICIO', ''));
     $p = parteObtener($db, $id);
     if (!$p) {
         return null;
     }
-    $valor = function (string $sql, array $params) use ($db) {
+    $valor = function (string $sql, array $params = []) use ($db) {
         $db->query($sql);
         foreach ($params as $k => $v) {
             $db->bind($k, $v);
         }
         return $db->single() ?: [];
+    };
+    $columna = function (string $sql) use ($db): array {
+        $db->query($sql);
+        return array_column($db->resultset(), 'd');
     };
     $ubic = $valor('SELECT (SELECT state_name FROM resources.states WHERE state_id = :pr) AS provincia,
                            (SELECT town_name FROM resources.towns WHERE town_id = :ca) AS canton,
@@ -87,85 +145,177 @@ function parteReporteHtml(Database $db, int $id): ?array
     $despacho = $p['fk_personal_despacho_id'] ? ($valor("SELECT concat_ws(' ', pe.persona_apellidos, pe.persona_nombres) AS n FROM tthh.tb_personal t
                                                          JOIN resources.tb_personas pe ON pe.persona_id = t.fk_persona_id WHERE t.personal_id = :id",
         [':id' => (int) $p['fk_personal_despacho_id']])['n'] ?? '') : '';
-    $db->query('SELECT estacion_id, estacion_nombre FROM operaciones.tb_estaciones');
-    $estaciones = array_column($db->resultset(), 'estacion_nombre', 'estacion_id');
-    $est = fn($id) => e($estaciones[$id] ?? '');
-    $fecha = $p['parte_fecha'];
+    $unidad = $valor('SELECT estacion_nombre, estacion_descripcion, estacion_tipo FROM operaciones.tb_estaciones WHERE estacion_id = :id',
+        [':id' => (int) $p['fk_estacion_id']]);
     $incendio = $p['parte_tipo'] === 'INCENDIO';
+    $fecha = $p['parte_fecha'];
+    $t = strtotime($fecha);
+    $mes = mb_convert_case(PARTE_MESES[(int) date('n', $t) - 1], MB_CASE_TITLE, 'UTF-8');
+    $nombreUnidad = (string) ($unidad['estacion_nombre'] ?? $p['estacion_nombre'] ?? '');
+    $esEstacion = ($unidad['estacion_tipo'] ?? 'ESTACION') === 'ESTACION';
+    $tituloUnidad = ($esEstacion ? 'Estación ' : '') . $nombreUnidad;
+    $lugar = (string) ($unidad['estacion_descripcion'] ?? '');
+    $sinoHtml = fn(?bool $v) => parteCasillas(['SI', 'NO'], $v === null ? [] : [$v ? 'SI' : 'NO'], 2, 60);
+    $texto = fn($v, $vacio = '') => trim((string) $v) === '' ? $vacio : nl2br(e($v));
 
-    // Personal: por rol, como en el formato
-    $roles = [PARTE_ROL_MANDO => 'Persona al mando de la emergencia', 'PERSONAL DE APH' => 'Personal de APH', 'PERSONAL OPERATIVO' => 'Personal operativo'];
-    $personal = [];
-    foreach ($roles as $rol => $texto) {
-        foreach (array_values(array_filter($p['personal'], fn($x) => $x['parte_personal_rol'] === $rol)) as $i => $x) {
-            $personal[] = [$i === 0 ? '<b>' . $texto . '</b>' : '', e($x['nombre']), e($x['parte_personal_rango']), e($x['parte_personal_grupo'])];
+    // 1. Día de la semana y clase de día
+    $dias = parteCasillas(['L', 'M', 'M', 'J', 'V', 'S', 'D'], [(int) date('N', $t) - 1], 7, 80);
+    $clases = ['FESTIVO' => 'Festivo', 'FERIADO' => 'Feriado', 'LABORABLE' => 'Laborable', 'FIN DE SEMANA' => 'F. Semana', 'ESTADO DE EMERGENCIA' => 'Estado de Emergencia'];
+    $claseDia = parteCasillas(array_values($clases), [$clases[$p['parte_tipo_dia'] ?? ''] ?? ''], 5, 145);
+
+    // 2. Personal: al mando (firma como clase de guardia) y los demás que concurrieron
+    $conRango = fn($x) => trim(($x['parte_personal_rango'] ?? '') . ' ' . $x['nombre']);
+    $mando = array_values(array_filter($p['personal'], fn($x) => $x['parte_personal_rol'] === PARTE_ROL_MANDO))[0] ?? null;
+    $otros = array_map($conRango, array_filter($p['personal'], fn($x) => $x['parte_personal_rol'] !== PARTE_ROL_MANDO));
+    $peloton = trim((string) $p['parte_grupo_asiste']);
+    $unidades = implode(', ', array_map(fn($v) => trim(($v['parte_vehiculo_siglas'] ?: '') . ' ' . ($v['parte_vehiculo_placa'] ?: '')), $p['vehiculos']));
+
+    // 3. Forma de aviso (CR: central o cabina de radio y SIS ECU 911) y horas de la emergencia
+    $forma = (string) $p['parte_forma_aviso'];
+    $avisoMarca = preg_match('/radio|911|ecu/i', $forma) ? 'CR' : (preg_match('/tel/i', $forma) ? 'Teléfono' : (preg_match('/personal/i', $forma) ? 'Personal' : ''));
+    $avisoHtml = parteCasillas(['CR', 'Teléfono', 'Personal'], [$avisoMarca], 3, 52);
+    $especificacion = trim((in_array($avisoMarca, ['Teléfono', 'Personal'], true) ? '' : $forma) . ' ' . $despacho);
+    $min = fn(string $k) => ($x = array_filter(array_column($p['vehiculos'], $k))) ? min($x) : null;
+    $max = fn(string $k) => ($x = array_filter(array_column($p['vehiculos'], $k))) ? max($x) : null;
+    $horas = [
+        'Aviso' => $p['parte_hora_aviso'],
+        'Salida de Personal/Unidad (es)' => parteHoraDe($min('parte_vehiculo_hora_salida')) ?? parteHoraDe($p['parte_hora_salida']),
+        'Personal/Unidad (es) en lugar' => parteHoraDe($min('parte_vehiculo_hora_arribo')) ?? parteHoraDe($p['parte_hora_arribo']),
+        'Fin de operaciones y retorno' => parteHoraDe($max('parte_vehiculo_hora_fin_operaciones')) ?? parteHoraDe($p['parte_hora_finalizacion']),
+        'Ingreso al Cuartel' => parteHoraDe($p['parte_hora_retorno']),
+    ];
+    $horasHtml = '';
+    foreach ($horas as $et => $h) {
+        $horasHtml .= '<tr><td style="width:40mm;font-size:7px;">' . e($et) . '</td>' . parteHoraCasillas(parteHoraDe($h)) . '</tr>';
+    }
+
+    // Apoyo requerido y apoyo adicional (las instituciones del catálogo se agrupan en las casillas del formato)
+    $apoyo = (string) $p['parte_apoyo'];
+    $apoyoMarca = $apoyo === '' ? '' : (preg_match('/polic/i', $apoyo) ? 'Policía' : (preg_match('/cruz roja/i', $apoyo) ? 'Cruz Roja'
+        : (preg_match('/ej[eé]rcito|fuerzas armadas/i', $apoyo) ? 'Ejército' : (preg_match('/particular/i', $apoyo) ? 'Pers. Particulares' : 'Otros'))));
+    $apoyoReq = $p['parte_apoyo_requerido'] === 'SI' ? true : ($p['parte_apoyo_requerido'] === 'NO' ? false : null);
+    $apoyoHtml = parteCasillas(['Policía', 'Cruz Roja', 'Ejército', 'Pers. Particulares', 'Otros'], [$apoyoMarca], 5, 125)
+        . ($apoyoMarca === 'Otros' ? '<span class="v">' . e($apoyo) . '</span>' : '');
+
+    // 4. Localización
+    $direccion = implode(' y ', array_filter([$p['parte_calle_principal'] ?? $p['parte_direccion'], $p['parte_calle_secundaria']]))
+        . ($p['parte_numero_domicilio'] ? ' N.º ' . $p['parte_numero_domicilio'] : '');
+    $zona = parteCasillas(['Urbano', 'Rural'], [$p['parte_tipo_sector'] === 'URBANA' ? 'Urbano' : ($p['parte_tipo_sector'] === 'RURAL' ? 'Rural' : '')], 2, 48);
+
+    // Material y equipo empleado (equipos, material descartable e insumos)
+    $material = [];
+    foreach (['equipos_herramientas', 'materiales_descartables', 'insumos'] as $k) {
+        foreach ($p[$k] as $r) {
+            $cant = parteCantidad($r['parte_recurso_cantidad']);
+            $material[] = $r['parte_recurso_descripcion'] . ($cant !== '' && $cant !== '1' ? " ($cant)" : '');
         }
     }
-    $vehiculos = array_map(fn($v) => [$est($v['fk_estacion_id']), e($v['parte_vehiculo_placa']), e($v['parte_vehiculo_siglas']),
-        e(parteCantidad($v['parte_vehiculo_km_salida'])), e(parteCantidad($v['parte_vehiculo_km_retorno'])),
-        e(parteHoraCorta($v['parte_vehiculo_hora_despacho'], $fecha)), e(parteHoraCorta($v['parte_vehiculo_hora_salida'], $fecha)),
-        e(parteHoraCorta($v['parte_vehiculo_hora_arribo'], $fecha)), e(parteHoraCorta($v['parte_vehiculo_hora_fin_operaciones'], $fecha)),
-        e($v['parte_vehiculo_apoyo'])], $p['vehiculos']);
-    $auxilio = array_map(fn($t) => [e($t['parte_auxilio_clave']), e($t['parte_auxilio_clasificacion']), e($t['parte_auxilio_subclasificacion']),
-        e($t['parte_auxilio_uso_tipo']), e($t['parte_auxilio_especifique'])], $p['tipos_auxilio']);
-    $causas = array_map(fn($c) => [e($c['parte_causa_clave']), e($c['parte_causa_clasificacion']), e($c['parte_causa_descripcion']),
-        e($c['parte_causa_especifique'])], $p['causas']);
-    $auxilioHtml = parteTabla([['Clave', 8], ['Clasificación', 22], ['Subclasificación y niveles', 25], ['Usos y tipos', 22], ['Especifique', 23]], $auxilio);
-    $causasHtml = parteTabla([['Clave', 8], ['Clasificación', 27], ['Posibles causas', 30], ['Especifique', 35]], $causas, 'Ninguna');
-    $recursos = '';
-    foreach (['equipos_herramientas' => 'EQUIPOS Y HERRAMIENTAS', 'materiales_descartables' => 'MATERIAL DESCARTABLE MATPEL', 'insumos' => 'INSUMOS'] as $k => $titulo) {
-        $recursos .= '<nobreak><div class="seccion">' . $titulo . '</div>' . parteTabla([['Estación', 12], ['Descripción', 48], ['Cantidad', 12], ['Observaciones', 28]],
-            array_map(fn($r) => [$est($r['fk_estacion_id']), e($r['parte_recurso_descripcion']), e(parteCantidad($r['parte_recurso_cantidad'])),
-                e($r['parte_recurso_observaciones'])], $p[$k])) . '</nobreak>';
-    }
-    $institucion = trim(($p['parte_personas_institucion'] ?? '') === 'NINGUNA' ? '' : (string) $p['parte_personas_institucion']);
-    $asistidas = ($institucion !== '' ? '<table class="t"><tr><td style="width:15%;"><b>Institución:</b></td><td style="width:55%;">' . e($institucion)
-            . '</td><td style="width:10%;"><b>Tipo:</b></td><td style="width:20%;">' . e($p['parte_institucion_tipo']) . ' ' . e($p['parte_institucion_propiedad']) . '</td></tr></table>' : '')
-        . parteTabla([['Nombres y apellidos', 40], ['Cédula', 18], ['Teléfono', 18], ['Propiedad', 24]],
-            array_map(fn($a) => [e($a['parte_persona_nombre']), e($a['parte_persona_identificacion']), e($a['parte_persona_telefono']),
-                e($a['parte_persona_propiedad'])], $p['personas_asistidas']), 'Ninguna')
-        . ($p['parte_observacion_institucion'] ? '<div class="obs"><b>Observación:</b> ' . nl2br(e($p['parte_observacion_institucion'])) . '</div>' : '');
-    $edad = fn($n, $t) => $n === null || $n === '' ? '' : e((int) $n . ' ' . $t);
-    // En incendio se agrega la afectación de cada víctima (asfixia, quemaduras, caída, otras)
-    $victimas = ($incendio
-        ? parteTabla([['N.º hoja 002', 9], ['Identificación', 15], ['Apellidos y nombres', 21], ['Edad', 8], ['Sexo', 6], ['Afectación', 12], ['Signos / síntomas', 17], ['Traslado', 12]],
-            array_map(fn($v) => [e($v['parte_victima_numero_hoja']), e(trim($v['parte_victima_tipo_identificacion'] . ' ' . $v['parte_victima_identificacion'])),
-                e($v['parte_victima_nombres']), $edad($v['parte_victima_edad'], $v['parte_victima_tipo_edad']), e($v['parte_victima_sexo']),
-                e($v['parte_victima_afectacion'] ?? ''), e($v['parte_victima_signos_sintomas']), e($v['parte_victima_traslado'])], $p['victimas']), 'Ninguna')
-        : parteTabla([['N.º hoja 002', 9], ['Identificación', 16], ['Apellidos y nombres', 24], ['Edad', 9], ['Sexo', 6], ['Signos / síntomas', 22], ['Traslado', 14]],
-            array_map(fn($v) => [e($v['parte_victima_numero_hoja']), e(trim($v['parte_victima_tipo_identificacion'] . ' ' . $v['parte_victima_identificacion'])),
-                e($v['parte_victima_nombres']), $edad($v['parte_victima_edad'], $v['parte_victima_tipo_edad']), e($v['parte_victima_sexo']),
-                e($v['parte_victima_signos_sintomas']), e($v['parte_victima_traslado'])], $p['victimas']), 'Ninguna'))
-        . ($p['parte_observacion_victimas'] ? '<div class="obs"><b>Observación:</b> ' . nl2br(e($p['parte_observacion_victimas'])) . '</div>' : '');
-    $fallecidos = parteTabla([['N.º', 7], ['Identificación', 18], ['Apellidos y nombres', 26], ['Edad', 9], ['Sexo', 6], ['Observaciones', 24], ['Traslado', 10]],
-            array_map(fn($f) => [e($f['parte_fallecido_numero']), e(trim($f['parte_fallecido_tipo_identificacion'] . ' ' . $f['parte_fallecido_identificacion'])),
-                e($f['parte_fallecido_nombres']), $edad($f['parte_fallecido_edad'], $f['parte_fallecido_tipo_edad']), e($f['parte_fallecido_sexo']),
-                e($f['parte_fallecido_observaciones']), e($f['parte_fallecido_traslado'])], $p['fallecidos']))
-        . ($p['parte_observacion_fallecidos'] ? '<div class="obs"><b>Observación:</b> ' . nl2br(e($p['parte_observacion_fallecidos'])) . '</div>' : '');
 
-    $incendioHtml = '';
-    if ($incendio) {
-        $lista = function (string $tabla, string $col, string $fk) use ($db, $id): string {
-            $db->query("SELECT string_agg($col, ', ') AS l FROM operaciones.$tabla WHERE fk_parte_id = :id");
-            $db->bind(':id', $id);
-            return (string) ($db->single()['l'] ?? '');
+    $seccion = fn(string $titulo, string $cuerpo) => '<nobreak><table class="f"><tr><td class="c" style="width:164mm;"><div class="sec">' . $titulo . '</div>' . $cuerpo . '</td></tr></table></nobreak>';
+    $especifique = fn($v) => '<div class="esp">Especifique: <span class="v">' . e($v) . '</span></div>';
+    $edad = fn($n, $tipo) => $n === null || $n === '' ? '' : e((int) $n . ' ' . $tipo);
+    $traslados = ['H. Público' => 'H. Público', 'H. Privado' => 'H. Privado', 'IESS' => 'H. Seguro Social', 'C. Particular' => 'Clínica Particular'];
+
+    if (!$incendio) {
+        // 5. Tipo de auxilio y 6. Causas: listas del formato (catálogo activo, en el orden impreso)
+        $tipos = $columna("SELECT tipo_auxilio_clasificacion AS d FROM operaciones.tb_partes_catalogo_tipos_auxilio
+                            WHERE tipo_auxilio_estado = 'ACTIVO' ORDER BY tipo_auxilio_orden, tipo_auxilio_id");
+        $causas = $columna("SELECT causa_descripcion AS d FROM operaciones.tb_partes_catalogo_causas
+                             WHERE causa_estado = 'ACTIVO' AND causa_clasificacion = '" . PARTE_CAUSA_AUXILIO . "' ORDER BY causa_orden, causa_id");
+        $marcTipos = array_column($p['tipos_auxilio'], 'parte_auxilio_clasificacion');
+        $marcCausas = array_column($p['causas'], 'parte_causa_descripcion');
+        // Si un parte antiguo tiene un valor que ya no está en la lista, también se imprime
+        $tipos = array_merge($tipos, array_filter($marcTipos, fn($x) => !array_filter($tipos, fn($y) => parteIgual($x, $y))));
+        $causas = array_merge($causas, array_filter($marcCausas, fn($x) => !array_filter($causas, fn($y) => parteIgual($x, $y))));
+
+        $personasTabla = function (array $filas, string $vacio) use ($edad): string {
+            $h = '<table class="lista"><tr><th style="width:47mm;">Nombre</th><th style="width:14mm;">Sexo</th><th style="width:16mm;">Edad</th><th style="width:74mm;">SIGNOS / SÍNTOMAS</th></tr>';
+            if (!$filas) {
+                return $h . '<tr><td colspan="4" style="text-align:center;">' . $vacio . '</td></tr></table>';
+            }
+            foreach ($filas as [$nombre, $sexo, $ed, $signos]) {
+                $h .= '<tr><td>' . e($nombre) . '</td><td style="text-align:center;">' . e($sexo) . '</td><td>' . $ed . '</td><td>' . e($signos) . '</td></tr>';
+            }
+            return $h . '</table>';
         };
-        $sino = fn($b) => $b === null ? '' : ($b ? 'Sí' : 'No');
-        $incendioHtml = '<nobreak><div class="seccion">DATOS DEL INCENDIO</div><table class="t">'
-            . '<tr><td style="width:22%;"><b>Tipo de incendio:</b></td><td style="width:78%;" colspan="3">' . e($lista('tb_partes_tipos_incendio', 'parte_incendio_clasificacion', '')) . '</td></tr>'
-            . '<tr><td><b>Naturaleza:</b></td><td colspan="3">' . e(trim($lista('tb_partes_naturalezas', 'parte_naturaleza_descripcion', '') . ' ' . ($p['parte_naturaleza_especifique'] ?? ''))) . '</td></tr>'
-            . '<tr><td style="width:22%;"><b>Afectado:</b></td><td style="width:28%;">' . e($p['parte_tipo_afectado']) . '</td><td style="width:22%;"><b>Propietario / arrendatario:</b></td><td style="width:28%;">'
-            . e(implode(' / ', array_filter([$p['parte_afectado_propietario'], $p['parte_afectado_arrendatario']]))) . '</td></tr>'
-            . '<tr><td><b>Área destruida:</b></td><td>' . e(parteCantidad($p['parte_area_destruida_m2'])) . ' m²</td><td><b>Superficie quemada:</b></td><td>'
-            . e(parteCantidad($p['parte_total_superficie_quemada_m2'])) . ($p['parte_total_superficie_quemada_m2'] !== null ? ' m²' : '') . '</td></tr>'
-            . '<tr><td><b>Especies predominantes:</b></td><td>' . e($p['parte_especies_predominantes'] === 'NINGUNA' ? '' : $p['parte_especies_predominantes'])
-            . '</td><td><b>Lugar de posible inicio:</b></td><td>' . e($p['parte_lugar_posible_inicio']) . '</td></tr>'
-            . '<tr><td><b>Causante identificado:</b></td><td>' . $sino($p['parte_causante_identificado']) . '</td><td><b>Causante:</b></td><td>'
-            . e(trim(($p['parte_nombre_causante'] ?? '') . ' ' . ($p['parte_otros_datos_causante'] ?? ''))) . '</td></tr></table></nobreak>'
-            . '<nobreak><div class="seccion">CAUSAS DEL INCENDIO</div>'
-            . parteTabla([['Clave', 10], ['Causa', 40], ['Especifique', 50]],
-                array_map(fn($c) => [e($c['parte_causa_clave']), e($c['parte_causa_descripcion']), e($c['parte_causa_especifique'])], $p['causas']), 'Sin causa registrada')
-            . '</nobreak>';
+        $heridos = array_map(fn($v) => [$v['parte_victima_nombres'], $v['parte_victima_sexo'], $edad($v['parte_victima_edad'], $v['parte_victima_tipo_edad']),
+            $v['parte_victima_signos_sintomas']], $p['victimas']);
+        $fallecidos = array_map(fn($f) => [$f['parte_fallecido_nombres'], $f['parte_fallecido_sexo'], $edad($f['parte_fallecido_edad'], $f['parte_fallecido_tipo_edad']),
+            $f['parte_fallecido_observaciones']], $p['fallecidos']);
+        $marcTraslado = array_map(fn($v) => $traslados[$v['parte_victima_traslado'] ?? ''] ?? '', $p['victimas']);
+        $destinoFallecidos = array_filter(array_column($p['fallecidos'], 'parte_fallecido_traslado'), fn($x) => $x && $x !== 'Sin traslado');
+        $asistidas = array_map(fn($a) => trim($a['parte_persona_nombre'] . ($a['parte_persona_identificacion'] ? ' · C.I. ' . $a['parte_persona_identificacion'] : '')
+            . ($a['parte_persona_telefono'] ? ' · Telf. ' . $a['parte_persona_telefono'] : '') . ($a['parte_persona_propiedad'] ? ' · ' . $a['parte_persona_propiedad'] : '')), $p['personas_asistidas']);
+        $institucion = trim(($p['parte_personas_institucion'] ?? '') === 'NINGUNA' ? '' : (string) $p['parte_personas_institucion']);
+        $tipoInst = mb_strtoupper((string) $p['parte_institucion_tipo']);
+
+        $cuerpoTipo = $seccion('5. Tipo de auxilio:', parteCasillas($tipos, $marcTipos, 5) . $especifique($p['parte_tipo_especifique']))
+            . $seccion('6. Causas:', parteCasillas($causas, $marcCausas, 5) . $especifique($p['parte_causa_especifique']))
+            . $seccion('7. Heridos: No. <span class="v" style="font-weight:normal;">' . (count($heridos) ?: 'Ninguno') . '</span>', $personasTabla($heridos, 'Ninguno')
+                . '<div class="esp">Datos adicionales: <span class="v">' . $texto($p['parte_observacion_victimas']) . '</span></div>'
+                . '<div class="esp"><span class="n">Traslados a:</span></div>' . parteCasillas(array_values($traslados), $marcTraslado, 4)
+                . $especifique($p['parte_traslado_especifique']))
+            . $seccion('8. Fallecidos: No. <span class="v" style="font-weight:normal;">' . (count($fallecidos) ?: 'Ninguno') . '</span>', $personasTabla($fallecidos, 'Ninguno')
+                . '<div class="esp">Datos adicionales: <span class="v">' . $texto($p['parte_observacion_fallecidos']) . '</span></div>'
+                . '<table class="cs"><tr><td style="width:32mm;">Traslado por la unidad:</td><td style="width:54mm;">' . $sinoHtml($p['fallecidos'] ? (bool) $destinoFallecidos : null)
+                . '</td><td style="width:59mm;">De ser positivo, ¿A dónde? <span class="v">' . e(implode(', ', array_unique($destinoFallecidos))) . '</span></td></tr></table>')
+            . $seccion('9. Personas / Instituciones Atendidas:', parteCasillas(['Pública', 'Privada'], [$tipoInst === 'PÚBLICA' ? 'Pública' : ($tipoInst === 'PRIVADA' ? 'Privada' : '')], 2, 70)
+                . '<table class="d">'
+                . '<tr><td style="width:36mm;"><span class="n">Nombre o representante:</span></td><td style="width:108mm;" class="v">' . e(trim($institucion . ($p['parte_nombre_representante'] ? ' · ' . $p['parte_nombre_representante'] : ''), ' ·')) . '</td></tr>'
+                . '<tr><td><span class="n">Propietario:</span></td><td class="v">' . e($p['parte_propietario_afectado']) . '</td></tr>'
+                . '<tr><td><span class="n">Datos adicionales:</span></td><td class="v">' . nl2br(e(implode("\n", array_filter(array_merge([$p['parte_datos_adicionales'], $p['parte_observacion_institucion']], $asistidas))))) . '</td></tr>'
+                . '</table>');
+        $danios = $seccion('11. Daños materiales: <span class="v" style="font-weight:normal;">' . $texto($p['parte_danios_materiales'], 'Ninguno') . '</span>', '');
+        $n = ['descripcion' => 10, 'material' => 12, 'observaciones' => 13, 'croquis' => 14, 'novedades' => 15];
+    } else {
+        $db->query("SELECT tipo_incendio_id AS id, tipo_incendio_descripcion AS d FROM operaciones.tb_partes_catalogo_tipos_incendio
+                                 WHERE tipo_incendio_estado = 'ACTIVO' OR tipo_incendio_id = ANY(:ids::int[]) ORDER BY tipo_incendio_id");
+        $db->bind(':ids', '{' . implode(',', $p['tipos_incendio']) . '}');
+        $tiposInc = $db->resultset();
+        $db->query("SELECT naturaleza_id AS id, naturaleza_descripcion AS d FROM operaciones.tb_partes_catalogo_naturalezas
+                     WHERE naturaleza_estado = 'ACTIVO' OR naturaleza_id = ANY(:ids::int[]) ORDER BY naturaleza_id");
+        $db->bind(':ids', '{' . implode(',', $p['naturalezas']) . '}');
+        $naturalezas = $db->resultset();
+        $causasInc = $columna("SELECT causa_descripcion AS d FROM operaciones.tb_partes_catalogo_causas
+                                WHERE causa_estado = 'ACTIVO' AND causa_clasificacion = '" . PARTE_CAUSA_INCENDIO . "' ORDER BY causa_orden, causa_id");
+        $marcCausas = array_column($p['causas'], 'parte_causa_descripcion');
+        $causasInc = array_merge($causasInc, array_filter($marcCausas, fn($x) => !array_filter($causasInc, fn($y) => parteIgual($x, $y))));
+        $marcados = fn(array $cat, array $ids) => array_column(array_filter($cat, fn($c) => in_array((int) $c['id'], array_map('intval', $ids), true)), 'd');
+        $lugaresMarc = array_map('trim', array_filter(explode(',', (string) $p['parte_lugar_posible_inicio'])));
+        $lugaresInicio = array_merge($lugaresInicio, array_filter($lugaresMarc, fn($x) => !array_filter($lugaresInicio, fn($y) => parteIgual($x, $y))));
+        $afectado = mb_strtoupper((string) $p['parte_tipo_afectado']);
+        $victimasNombres = array_map(fn($v) => trim($v['parte_victima_nombres'] . ($v['parte_victima_edad'] !== null ? ' (' . (int) $v['parte_victima_edad'] . ' ' . $v['parte_victima_tipo_edad'] . ')' : '')), $p['victimas']);
+        $fallecidosNombres = array_map(fn($f) => trim($f['parte_fallecido_nombres'] . ($f['parte_fallecido_edad'] !== null ? ' (' . (int) $f['parte_fallecido_edad'] . ' ' . $f['parte_fallecido_tipo_edad'] . ')' : '')), $p['fallecidos']);
+        $muertos = $p['parte_total_muertos'] ?? count($p['fallecidos']);
+        $heridosN = $p['parte_total_heridos'] ?? count($p['victimas']);
+        $superficie = parteCantidad($p['parte_total_superficie_quemada_m2']);
+
+        $cuerpoTipo = $seccion('5. Tipo de Incendio:', parteCasillas(array_column($tiposInc, 'd'), $marcados($tiposInc, $p['tipos_incendio']), 4) . $especifique($p['parte_tipo_especifique']))
+            . $seccion('6. Causas:', parteCasillas($causasInc, $marcCausas, 4) . $especifique($p['parte_causa_especifique'])
+                . '<table class="cs"><tr><td style="width:27mm;">Causante identificado:</td><td style="width:54mm;">' . $sinoHtml($p['parte_causante_identificado'] === null ? null : (bool) $p['parte_causante_identificado']) . '</td><td style="width:65mm;"></td></tr></table>'
+                . '<table class="d"><tr><td style="width:31mm;">Nombre del causante:</td><td style="width:113mm;" class="v">' . e($p['parte_nombre_causante']) . '</td></tr>'
+                . '<tr><td>Otros datos:</td><td class="v">' . e($p['parte_otros_datos_causante']) . '</td></tr></table>')
+            . $seccion('7. Naturaleza:', parteCasillas(array_column($naturalezas, 'd'), $marcados($naturalezas, $p['naturalezas']), 4) . $especifique($p['parte_naturaleza_especifique']))
+            . $seccion('8. Datos del afectado:', parteCasillas(['Propio', 'Arrendado'], [$afectado === 'PROPIO' ? 'Propio' : ($afectado === 'ARRENDADO' ? 'Arrendado' : '')], 2, 70)
+                . '<table class="d"><tr><td style="width:31mm;"><span class="n">Propietario:</span></td><td style="width:113mm;" class="v">' . e($p['parte_afectado_propietario']) . '</td></tr>'
+                . '<tr><td><span class="n">Arrendatario (a):</span></td><td class="v">' . e($p['parte_afectado_arrendatario']) . '</td></tr>'
+                . '<tr><td><span class="n">Otros:</span></td><td class="v">' . e($p['parte_afectado_otros']) . '</td></tr></table>')
+            . $seccion('9.1. Pérdidas humanas:', '<table class="d"><tr><td style="width:27mm;">Muertos No.:</td><td style="width:45mm;" class="v">' . ($muertos ?: 'Ninguno')
+                . '</td><td style="width:27mm;">Heridos:</td><td style="width:47mm;" class="v">' . ($heridosN ?: 'Ninguno') . '</td></tr>'
+                . '<tr><td>Nombre / Edad:</td><td colspan="3" class="v">' . e(implode('; ', array_merge($victimasNombres, array_map(fn($x) => $x . ' (fallecido)', $fallecidosNombres)))) . '</td></tr></table>'
+                . '<table class="cs"><tr><td style="width:13mm;">Causa:</td><td style="width:131mm;">'
+                . parteCasillas(PARTE_AFECTACIONES, array_column($p['victimas'], 'parte_victima_afectacion'), 4, 140) . '</td></tr></table>')
+            . $seccion('9.2. Área destruida aproximadamente (forestales m2):', '<table class="d"><tr><td style="width:34mm;">Especies predominantes:</td><td style="width:41mm;" class="v">'
+                . e($p['parte_especies_predominantes'] === 'NINGUNA' ? '' : $p['parte_especies_predominantes']) . '</td><td style="width:34mm;">Total Superficie quemada:</td><td style="width:41mm;" class="v">'
+                . ($superficie !== '' ? e($superficie) . ' m2' : 'Ninguna') . '</td></tr>'
+                . ($p['parte_area_destruida_m2'] !== null ? '<tr><td>Área destruida:</td><td class="v">' . e(parteCantidad($p['parte_area_destruida_m2'])) . ' m2</td><td></td><td></td></tr>' : '')
+                . '</table>')
+            . $seccion('9.3. Daños materiales: <span class="v" style="font-weight:normal;">' . $texto($p['parte_danios_materiales'], 'Ninguno') . '</span>',
+                '<table class="cs"><tr><td style="width:90mm;">En caso de faltar espacio, adjuntar hoja adicional</td><td style="width:63mm;">'
+                . $sinoHtml($p['parte_anexo_requerido'] === null ? null : (bool) $p['parte_anexo_requerido']) . '</td></tr></table>')
+            . $seccion('10. Lugar de posible inicio:', parteCasillas($lugaresInicio, $lugaresMarc, 5) . $especifique($p['parte_lugar_inicio_especifique']));
+        $danios = '';
+        $n = ['descripcion' => 11, 'material' => 12, 'observaciones' => 13, 'croquis' => 14, 'novedades' => 15];
     }
 
     $lat = $p['parte_latitud'] !== null ? rtrim(rtrim((string) $p['parte_latitud'], '0'), '.') : '';
@@ -173,64 +323,73 @@ function parteReporteHtml(Database $db, int $id): ?array
     $cfgMapa = mapaConfig($db, $p['parte_mapa_tipo'] ?? 'CALLES');
     // Imagen del mapa con el marcador (generada al guardar el parte) y QR pequeño para abrir la ubicación en el teléfono
     if (mapaExiste($p['parte_mapa_archivo'] ?? null)) {
-        $mapa = '<img src="' . e(mapaRutaAbsoluta($p['parte_mapa_archivo'])) . '" style="width:104mm;height:58.5mm;">'; // la atribución del mapa va dentro de la imagen
+        $mapa = '<img src="' . e(mapaRutaAbsoluta($p['parte_mapa_archivo'])) . '" style="width:82mm;height:46.1mm;">'; // la atribución del mapa va dentro de la imagen
     } elseif ($lat !== '' && $lng !== '') {
         $mapa = '<div style="font-size:8px;color:#555;padding:8mm 2mm;">Imagen del mapa no disponible: use el código QR para ver la ubicación.</div>';
     } else {
         $mapa = '<div style="font-size:8px;color:#555;padding:8mm 2mm;">Sin coordenadas registradas.</div>';
     }
     $qr = ($lat !== '' && $lng !== '')
-        ? '<div style="margin-top:3mm;width:26mm;height:26mm;overflow:hidden;"><qrcode value="' . e($p['parte_croquis_url'] ?: mapaUrlQr($cfgMapa, (float) $lat, (float) $lng)) . '" ec="M" style="width:24mm;border:none;"></qrcode></div>'
-            . '<div style="width:48mm;font-size:7px;">Escanee para abrir la ubicación en el teléfono.</div>'
+        ? '<div style="margin-top:4mm;width:22mm;height:22mm;overflow:hidden;"><qrcode value="' . e($p['parte_croquis_url'] ?: mapaUrlQr($cfgMapa, (float) $lat, (float) $lng)) . '" ec="M" style="width:20mm;border:none;"></qrcode></div>'
+            . '<div style="font-size:7px;">Escanee para abrir la ubicación.</div>'
         : '';
-    $sino = fn($b) => $b === null ? '' : ($b ? 'Sí' : 'No');
-    $minutos = minutosTexto(parteMinutos(($p['parte_fecha_aviso'] ?: $fecha) . ' ' . ($p['parte_hora_aviso'] ?? ''),
-        ($arr = array_filter(array_column($p['vehiculos'], 'parte_vehiculo_hora_arribo'))) ? str_replace('T', ' ', min($arr)) : null));
-    $apoyo = $p['parte_apoyo_requerido'] === 'SI' ? trim('Sí. ' . ($p['parte_apoyo'] ?? '') . ' ' . ($p['parte_apoyo_otros'] ?? '')) : ($p['parte_apoyo_requerido'] === 'NO' ? 'No' : '');
     $titulo = $incendio ? 'PARTE DE INCENDIO' : 'PARTE DE AUXILIO';
-    $nada = fn($v) => in_array(strtoupper(trim((string) $v)), ['', 'NINGUNA', 'NINGUNO'], true);
+    $inspectores = $incendio
+        ? '<table class="cs" style="margin-top:3mm;"><tr><td style="width:36mm;">Solicita visita de inspectores</td><td style="width:36mm;">'
+            . parteCasillas(['SI', 'NO'], $p['parte_visita_inspectores'] === null ? [] : [$p['parte_visita_inspectores'] ? 'SI' : 'NO'], 2, 36) . '</td></tr></table>'
+            . '<div class="esp">Si, ¿por qué? <span class="v">' . e($p['parte_visita_inspectores_motivo']) . '</span></div>'
+        : '';
+    $mandoCargo = 'CLASE DE GUARDIA' . ($peloton !== '' ? ' DEL ' . $peloton : '') . ' ' . $tituloUnidad;
 
     $cuerpo = reportePlantilla('operaciones/parte.html', [
         'anulado_html' => $p['parte_estado'] === 'ANULADO'
             ? '<div style="text-align:center;color:#bf0411;font-size:14px;font-weight:bold;margin-bottom:3mm;">ANULADO: ' . e($p['parte_anulado_motivo']) . '</div>' : '',
-        'titulo' => $titulo, 'numero' => e($p['parte_numero']), 'estado' => e($p['parte_estado']),
-        'estacion' => 'Estación ' . e($p['estacion_nombre']),
-        'fecha_texto' => e(parteFechaTexto($fecha)), 'tipo_dia' => e($p['parte_tipo_dia']), 'codigo_salida' => e($p['parte_codigo_salida']),
-        'grupo' => e($p['parte_grupo_asiste']), 'forma_aviso' => e($p['parte_forma_aviso']), 'despacho' => e($despacho),
-        'aviso' => e(trim(($p['parte_fecha_aviso'] && $p['parte_fecha_aviso'] !== $fecha ? date('d/m/Y', strtotime($p['parte_fecha_aviso'])) . ' ' : '') . ($p['parte_hora_aviso'] ?? ''))),
-        'transferencia' => $p['parte_hora_transferencia_ecu'] !== null
-            ? e(sprintf('%02d:%02d', (int) $p['parte_hora_transferencia_ecu'], (int) $p['parte_minuto_transferencia_ecu'])) : '',
-        'alertante' => e($p['parte_informacion_alertante']), 'apoyo' => e($apoyo), 'respuesta' => e($minutos),
+        'unidad' => e($esEstacion ? 'Estación ' . $nombreUnidad : $nombreUnidad), 'unidad_codigo' => e($nombreUnidad), 'unidad_lugar' => e($lugar !== $nombreUnidad ? $lugar : ''),
+        'titulo' => $titulo, 'serie' => e($p['parte_serie'] ?? ''),
+        'anio' => date('Y', $t), 'mes' => e($mes), 'dia' => (int) date('j', $t), 'dias_html' => $dias, 'clase_dia_html' => $claseDia,
+        'estacion' => e(trim($tituloUnidad . ($lugar !== '' && $lugar !== $nombreUnidad ? ' ' . $lugar : ''))),
+        'peloton' => e($peloton), 'unidades' => e($unidades),
+        'personal_linea' => e(implode(', ', $otros)), 'personal_filas' => '',
+        'aviso_html' => $avisoHtml, 'especificacion' => e($especificacion),
+        'clave' => e(trim(($p['parte_codigo_salida'] ?? '') . ' # ' . ($p['parte_serie'] ?? ''))), 'horas_html' => $horasHtml,
+        'apoyo_sino_html' => $sinoHtml($apoyoReq), 'companias' => e($p['parte_apoyo_otros']), 'apoyo_html' => $apoyoHtml,
         'provincia' => e($ubic['provincia'] ?? ''), 'canton' => e($ubic['canton'] ?? ''), 'parroquia' => e($ubic['parroquia'] ?? ''),
-        'zona' => e(ucfirst(strtolower((string) $p['parte_tipo_sector']))),
-        'calle_principal' => e($p['parte_calle_principal'] ?? $p['parte_direccion']), 'calle_secundaria' => e($p['parte_calle_secundaria']),
-        'numero_sector' => e(implode(' / ', array_filter([$p['parte_numero_domicilio'], $p['parte_sector']]))), 'referencia' => e($p['parte_referencia']),
-        'personal_html' => parteTabla([['Rol', 30], ['Apellidos y nombres', 40], ['Rango', 15], ['Pelotón', 15]], $personal),
-        'vehiculos_html' => parteTabla([['Estación', 8], ['Placa', 11], ['Siglas', 8], ['Km salida', 9], ['Km ingreso', 9], ['Despacho', 10],
-            ['Salida', 10], ['Arribo', 10], ['Fin oper.', 10], ['Apoyo int/ext', 15]], $vehiculos),
-        // Tipo de auxilio y posibles causas: solo en el parte de auxilio (en incendio las causas van en DATOS DEL INCENDIO)
-        'auxilio_causas_html' => $incendio ? '' : '<nobreak><div class="seccion">TIPO DE AUXILIO</div>' . $auxilioHtml . '</nobreak>'
-            . '<nobreak><div class="seccion">POSIBLES CAUSAS</div>' . $causasHtml . '</nobreak>',
-        'auxilio_html' => $incendio ? '' : $auxilioHtml, // formatos antiguos personalizados
-        'causas_html' => $incendio ? '' : $causasHtml,
-        'recursos_html' => $recursos, 'asistidas_html' => $asistidas, 'victimas_html' => $victimas, 'fallecidos_html' => $fallecidos,
-        'incendio_html' => $incendioHtml,
-        'danios' => $nada($p['parte_danios_materiales']) ? 'Ninguno' : nl2br(e($p['parte_danios_materiales'])),
-        'descripcion' => nl2br(e($p['parte_descripcion_operaciones'])),
+        'direccion' => e($direccion), 'telefono' => e($p['parte_telefono']), 'sector' => e($p['parte_sector']), 'zona_html' => $zona,
+        'referencia' => e($p['parte_referencia']),
+        'cuerpo_tipo_html' => $cuerpoTipo, 'danios_html' => $danios,
+        'n_descripcion' => $n['descripcion'], 'n_material' => $n['material'], 'n_observaciones' => $n['observaciones'],
+        'n_croquis' => $n['croquis'], 'n_novedades' => $n['novedades'], 'croquis_de' => $incendio ? 'incendio' : 'auxilio',
+        'descripcion' => $texto($p['parte_descripcion_operaciones']),
+        'material' => e(implode(', ', $material) ?: 'Ninguno'),
+        'observaciones' => $texto($p['parte_observaciones'] ?? null, 'Ninguna'), 'inspectores_html' => $inspectores,
         'latitud' => e($lat), 'longitud' => e($lng), 'mapa_html' => $mapa, 'qr_html' => $qr,
-        'novedades' => $p['parte_novedades'] ? nl2br(e($p['parte_novedades'])) : 'Ninguna',
-        'inspectores' => e(trim($sino($p['parte_visita_inspectores']) . ($p['parte_visita_inspectores'] && $p['parte_visita_inspectores_motivo'] ? ': ' . $p['parte_visita_inspectores_motivo'] : ''))),
-        'elaborado' => nl2br(e($p['parte_elaborado_por'])), 'revisado' => nl2br(e($p['parte_revisado_por'])), 'aprobado' => nl2br(e($p['parte_aprobado_por'])),
+        'novedades' => $texto($p['parte_novedades'], 'Ninguna'),
+        'ciudad' => e($inst['sistema_ciudad'] ?? ''),
+        'mando' => e($mando ? $conRango($mando) : ''), 'mando_cargo' => e(mb_strtoupper($mandoCargo)),
+        'elaborado' => e($p['parte_elaborado_por']), 'revisado' => e($p['parte_revisado_por']), 'aprobado' => e($p['parte_aprobado_por']),
+        'elaborado_cargo' => e($p['parte_elaborado_cargo'] ?? ''), 'revisado_cargo' => e($p['parte_revisado_cargo'] ?? ''), 'aprobado_cargo' => e($p['parte_aprobado_cargo'] ?? ''),
+        'entregado_titulo' => $incendio ? 'Parte de Incendio entregado a:' : 'Parte entregado a:',
         'entregado_a' => e($p['parte_entregado_a']), 'entregado_cedula' => e($p['parte_entregado_identificacion']),
         'entregado_fecha' => $p['parte_fecha_entrega'] ? e(date('d/m/Y', strtotime($p['parte_fecha_entrega']))) : '',
     ]);
     $estilos = '<style>
-        .seccion{background:#9dc3e6;font-size:9px;font-weight:bold;padding:3px 4px;margin-top:3mm;}
-        .t td,.t th{padding:3px 4px;font-size:8px;}
-        .caja{border:1px solid #222d32;padding:4px;font-size:9px;min-height:10mm;}
-        .obs{font-size:8px;margin-top:1mm;}
+        .enc{width:100%;margin-bottom:1mm;} .enc td{vertical-align:bottom;}
+        .unidad{font-size:17px;font-weight:bold;color:#2f5597;}
+        .f{width:100%;border-collapse:collapse;border:1px solid #222d32;margin-top:-1px;}
+        .f td{padding:2px 4px;font-size:8px;vertical-align:top;} .f td.c{border:1px solid #222d32;}
+        .n{font-weight:bold;font-size:8px;}
+        .sec{font-size:9px;font-weight:bold;margin-bottom:1mm;}
+        .d{border-collapse:collapse;} .d td{padding:1px 2px;font-size:8px;}
+        .v{border-bottom:1px solid #444;font-size:8px;font-weight:normal;}
+        .cs{border-collapse:collapse;} .cs td{padding:1px 1px;font-size:7.5px;vertical-align:middle;}
+        .cx{width:3.6mm;height:3.2mm;border:1px solid #222;}
+        .cxsi{width:3.6mm;height:3.2mm;border:1px solid #222;background:#000;}
+        .dgs{border-collapse:collapse;margin:auto;} .dg{border:1px solid #222;width:4mm;height:3mm;text-align:center;font-size:8px;padding:0;}
+        .esp{font-size:8px;margin-top:1mm;}
+        .lista{border-collapse:collapse;margin-top:1mm;} .lista th{font-size:7.5px;border-bottom:1px solid #222;padding:1px 2px;} .lista td{font-size:7.5px;border-bottom:1px solid #999;padding:1px 2px;}
+        .firmas{border-collapse:collapse;margin:auto;} .firmas td,.firmas th{border:1px solid #222;font-size:6.5px;padding:1px 2px;}
     </style>';
-    $html = reporteHtml($inst, ['UNIDAD DE OPERACIONES', $titulo, 'Estación ' . ($p['estacion_nombre'] ?? ''), $p['parte_numero']], $estilos . $cuerpo);
+    $html = reporteHtml($inst, ['UNIDAD DE OPERACIONES', $titulo . ' ' . $p['parte_numero']], $estilos . $cuerpo);
     // Número de página en el pie (como el formato impreso: "1 de 3")
     $html = str_replace('</page_footer>', '<div style="position:absolute;right:20mm;bottom:2mm;font-size:7px;">Página [[page_cu]] de [[page_nb]]</div></page_footer>', $html);
     return ['html' => $html, 'titulo' => ($incendio ? 'Parte de incendio ' : 'Parte de auxilio ') . $p['parte_numero']];

@@ -84,9 +84,10 @@ secciones = [
      leer('migrations/servicios-generales/02-resumen-gerencial.sql')),
     ("9. REVISIÓN: borrado lógico de documentos de archivo",
      leer('migrations/revision/01-borrado-logico.sql')),
-    ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística, privilegios y características de auxilio e incendio",
+    ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística, privilegios, auxilio e incendio, formato impreso, unidades y jornadas",
      leer('migrations/operaciones/01-partes-servicio.sql') + '\n' +
-     leer('migrations/operaciones/02-partes-auxilio-incendio.sql')),
+     leer('migrations/operaciones/02-partes-auxilio-incendio.sql') + '\n' +
+     leer('migrations/operaciones/03-partes-formato-distributivo.sql')),
     ("11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional",
      importacion_como_bloque(leer('migrations/base/03-importacion-sistema-anterior.sql'), leer('migrations/mantenimiento/03-importacion-db_cbsd.sql'))),
     ("12. REGISTRO INICIAL DE LA INSTITUCIÓN Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
