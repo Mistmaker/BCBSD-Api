@@ -84,8 +84,10 @@ secciones = [
      leer('migrations/servicios-generales/02-resumen-gerencial.sql')),
     ("9. REVISIÓN: borrado lógico de documentos de archivo",
      leer('migrations/revision/01-borrado-logico.sql')),
-    ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística y privilegios",
-     leer('migrations/operaciones/01-partes-servicio.sql')),
+    ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística, privilegios, auxilio e incendio, formato impreso, unidades y jornadas",
+     leer('migrations/operaciones/01-partes-servicio.sql') + '\n' +
+     leer('migrations/operaciones/02-partes-auxilio-incendio.sql') + '\n' +
+     leer('migrations/operaciones/03-partes-formato-distributivo.sql')),
     ("11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional",
      importacion_como_bloque(leer('migrations/base/03-importacion-sistema-anterior.sql'), leer('migrations/mantenimiento/03-importacion-db_cbsd.sql'))),
     ("12. REGISTRO INICIAL DE LA INSTITUCIÓN Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
@@ -113,9 +115,11 @@ SELECT (SELECT persona_id FROM resources.tb_personas WHERE persona_doc_identidad
        'admin', '$2y$10$C64q4N9kT3MqHUyzmqjpIe2x8/GGYSgIK2ZjDmthuP2NasZqazLxO', true
  WHERE NOT EXISTS (SELECT 1 FROM admin.tb_usuarios);
 """),
-    ("13. MENÚ ORDENADO Y AGRUPADO (Panel, Parámetros, Gestión...), privilegio APH y pantallas en desuso",
+    ("13. PARÁMETROS DEL SISTEMA (tipos unificados, historial de cambios y privilegios de la pantalla)",
+     leer('migrations/admin/04-parametros.sql')),
+    ("14. MENÚ ORDENADO Y AGRUPADO (Panel, Parámetros, Gestión...), privilegio APH y pantallas en desuso",
      leer('migrations/admin/03-menu.sql')),
-    ("14. ACCESO DE LOS ADMINISTRADORES (todos los privilegios; parámetros SIS_ADMINISTRADORES y SIS_PERFILES_ADMINISTRADOR)",
+    ("15. ACCESO DE LOS ADMINISTRADORES (todos los privilegios; parámetros SIS_ADMINISTRADORES y SIS_PERFILES_ADMINISTRADOR)",
      leer('migrations/admin/02-acceso-administradores.sql')),
 ]
 

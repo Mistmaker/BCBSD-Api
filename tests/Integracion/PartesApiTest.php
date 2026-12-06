@@ -29,8 +29,20 @@ final class PartesApiTest extends TestCase
         self::$pdo->exec("SET session_replication_role = replica;
             INSERT INTO admin.tb_usuarios (usuario_id, fk_persona_id, fk_perfil_id, usuario_login, usuario_pass)
                  VALUES (9801, 1, 1, 'prueba.partes1', 'x'), (9802, 1, 1, 'prueba.partes2', 'x'), (9803, 1, 1, 'prueba.partes3', 'x');
-            INSERT INTO operaciones.tb_estaciones (estacion_id, estacion_nombre) VALUES (9801, 'T-98');
-            INSERT INTO tthh.tb_personal (personal_id, fk_persona_id, fk_estacion_id) VALUES (9801, 1, 9801), (9802, 1, 9801), (9803, 1, 9801);
+            INSERT INTO operaciones.tb_estaciones (estacion_id, estacion_nombre, fk_jornada_id)
+                 VALUES (9801, 'T-98', (SELECT jornada_id FROM tthh.tb_jornadas_trabajo WHERE jornada_nombre = 'OPERATIVOS 24H/48H'));
+            INSERT INTO tthh.tb_personal_puestos (ppersonal_id, fk_personal_id, fk_puesto_id, ppersonal_estado)
+                 VALUES (9801, 9801, (SELECT min(puesto_id) FROM tthh.tb_puestos), 'EN FUNCIONES'), (9802, 9802, (SELECT min(puesto_id) FROM tthh.tb_puestos), 'EN FUNCIONES'),
+                        (9803, 9803, (SELECT min(puesto_id) FROM tthh.tb_puestos), 'FINALIZADO');
+            -- Distributivo desde el 1 de junio de 2025 a las 08:00 con tres pelotones en la estación de prueba
+            INSERT INTO operaciones.tb_distributivo (distributivo_id, distributivo_codigo, distributivo_periodo_inicio) VALUES (9801, 'PRUEBA-9801', '2025-06-01');
+            INSERT INTO operaciones.tb_pelotones (peloton_id, fk_estacion_id, peloton_nombre)
+                 VALUES (9801, 9801, 'Primer pelotón'), (9802, 9801, 'Segundo pelotón'), (9803, 9801, 'Tercer pelotón');
+            INSERT INTO operaciones.tb_distributivo_peloton (dist_pelo_id, fk_peloton_id, fk_distributivo_id) VALUES (9801, 9801, 9801), (9802, 9802, 9801), (9803, 9803, 9801);
+            INSERT INTO operaciones.tb_tropas (tropa_id, fk_dist_pelo_id, fk_personal_id, tropa_cargo) VALUES (9801, 9802, 9801, 'CLASE DE GUARDIA'), (9802, 9801, 9802, 'BOMBERO');
+            INSERT INTO resources.tb_personas (persona_id, persona_doc_identidad, persona_nombres, persona_apellidos)
+                 VALUES (9801, 'P9801', 'ANA', 'PRUEBA UNO'), (9802, 'P9802', 'LUIS', 'PRUEBA DOS'), (9803, 'P9803', 'JOSE', 'PRUEBA ANTIGUO');
+            INSERT INTO tthh.tb_personal (personal_id, fk_persona_id, fk_estacion_id) VALUES (9801, 9801, 9801), (9802, 9802, 9801), (9803, 9803, 9801);
             INSERT INTO administrativo.tb_vehiculos (vehiculo_id, fk_usuario_id, fk_marca_id, vehiculo_placa, vehiculo_sigla, vehiculo_tipo, vehiculo_combustible, vehiculo_estado, fk_estacion_id)
                  VALUES (9801, 1, 1, 'PRB-9801', 'R-98', 'AUTOBOMBA', 'DIESEL', 'ACTIVO', 9801), (9802, 1, 1, 'PRB-9802', 'A-98', 'AMBULANCIA', 'DIESEL', 'ACTIVO', 9801);
             SET session_replication_role = origin;
@@ -95,7 +107,13 @@ final class PartesApiTest extends TestCase
             DELETE FROM operaciones.tb_partes WHERE fk_estacion_id = 9801;
             DELETE FROM operaciones.tb_partes_catalogo_recursos WHERE recurso_descripcion LIKE 'PRUEBA %';
             DELETE FROM administrativo.tb_vehiculos WHERE vehiculo_id IN (9801, 9802);
+            DELETE FROM operaciones.tb_tropas WHERE tropa_id IN (9801, 9802);
+            DELETE FROM operaciones.tb_distributivo_peloton WHERE dist_pelo_id IN (9801, 9802, 9803);
+            DELETE FROM operaciones.tb_pelotones WHERE peloton_id IN (9801, 9802, 9803);
+            DELETE FROM operaciones.tb_distributivo WHERE distributivo_id = 9801;
+            DELETE FROM tthh.tb_personal_puestos WHERE ppersonal_id IN (9801, 9802, 9803);
             DELETE FROM tthh.tb_personal WHERE personal_id IN (9801, 9802, 9803);
+            DELETE FROM resources.tb_personas WHERE persona_id IN (9801, 9802, 9803);
             DELETE FROM operaciones.tb_estaciones WHERE estacion_id = 9801;
             DELETE FROM admin.tb_usuario_rol WHERE fk_usuario_id IN (9801, 9802, 9803);
             DELETE FROM admin.tb_usuarios WHERE usuario_id IN (9801, 9802, 9803);");
@@ -115,7 +133,7 @@ final class PartesApiTest extends TestCase
             'header' => 'Authorization: Bearer ' . jwtEmitir(['sub' => $usuario, 'tipo' => 'usuario'], 600, self::SECRETO) . "\r\nContent-Type: application/json",
             'content' => $cuerpo === null ? '' : json_encode($cuerpo),
         ]]);
-        $texto = file_get_contents('http://127.0.0.1:' . self::$puerto . '/servicios/' . $ruta, false, $ctx);
+        $texto = file_get_contents('http://127.0.0.1:' . self::$puerto . (str_starts_with($ruta, 'reportes/') ? '/' : '/servicios/') . $ruta, false, $ctx);
         return [(int) explode(' ', $http_response_header[0])[1], json_decode($texto, true), $texto];
     }
 
@@ -136,9 +154,9 @@ final class PartesApiTest extends TestCase
                 'parte_vehiculo_hora_arribo' => '2025-03-10T22:20', 'parte_vehiculo_hora_fin_operaciones' => '2025-03-10T23:20',
                 'parte_vehiculo_apoyo' => 'Apoyo interno',
             ]],
-            'tipos_auxilio' => [['parte_auxilio_clave' => '10-1', 'parte_auxilio_clasificacion' => 'Auxilio', 'parte_auxilio_subclasificacion' => 'Evacuación',
-                'parte_auxilio_uso_tipo' => 'Menaje + personas']],
-            'causas' => [['parte_causa_clave' => '10-1', 'parte_causa_clasificacion' => 'Materiales peligrosos (MATPEL)', 'parte_causa_descripcion' => 'Negligencia']],
+            'tipos_auxilio' => [['parte_auxilio_clave' => '10-1', 'parte_auxilio_clasificacion' => 'Evacuación']],
+            'parte_tipo_especifique' => 'Menaje + personas',
+            'causas' => [['parte_causa_clave' => '10-1', 'parte_causa_clasificacion' => 'Auxilio', 'parte_causa_descripcion' => 'Daño de tubería']],
             'equipos_herramientas' => [['fk_estacion_id' => 9801, 'parte_recurso_descripcion' => 'Prueba EPP estructural', 'parte_recurso_cantidad' => 2]],
             'materiales_descartables' => [], 'insumos' => [],
             'victimas' => [['parte_victima_nombres' => 'Cordoba Jessica', 'parte_victima_edad' => 35, 'parte_victima_tipo_edad' => 'años', 'parte_victima_sexo' => 'F']],
@@ -180,6 +198,7 @@ final class PartesApiTest extends TestCase
         $this->assertStringEndsWith('-PA-T98-2025-0002', $r2['parte_numero']);
         $this->assertSame(1, (int) self::$pdo->query("SELECT count(*) FROM operaciones.tb_partes_catalogo_recursos WHERE recurso_descripcion = 'PRUEBA EPP ESTRUCTURAL'")->fetchColumn());
         [$st, $r3, $t] = $this->api('POST', 'operaciones/setParte.php', $this->parte(['parte_tipo' => 'INCENDIO', 'parte_fecha' => '2026-01-02',
+            'causas' => [['parte_causa_descripcion' => 'Quema de basura']],
             'vehiculos' => [['fk_vehiculo_id' => 9802, 'parte_vehiculo_km_salida' => 100, 'parte_vehiculo_km_retorno' => 130,
                 'parte_vehiculo_hora_salida' => '2026-01-02T22:15', 'parte_vehiculo_hora_arribo' => '2026-01-02T22:35',
                 'parte_vehiculo_hora_fin_operaciones' => '2026-01-03T00:35']]]));
@@ -288,12 +307,34 @@ final class PartesApiTest extends TestCase
         $this->assertSame(422, $st);
     }
 
+    public function testInformeEstadisticoImprimible(): void
+    {
+        $im = imagecreatetruecolor(400, 150);
+        ob_start();
+        imagepng($im);
+        $png = 'data:image/png;base64,' . base64_encode(ob_get_clean());
+        $filtro = ['desde' => '2025-03-01', 'hasta' => '2025-04-30', 'estacion' => 9801];
+        [$st, , $t] = $this->api('POST', 'reportes/operaciones/estadisticaPartes.php', $filtro + ['graficos' => ['mes' => $png, 'hora' => $png]]);
+        $this->assertSame(200, $st, substr($t, 0, 300));
+        $this->assertStringStartsWith('%PDF', $t);
+        [$st, $r] = $this->api('POST', 'reportes/operaciones/estadisticaPartes.php', $filtro + ['graficos' => ['mes' => 'data:image/png;base64,AAAA']]);
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('mes', $r['msg']);
+        [$st] = $this->api('POST', 'reportes/operaciones/estadisticaPartes.php', ['desde' => '2025-05-01', 'hasta' => '2025-04-01']);
+        $this->assertSame(422, $st, 'fechas invertidas');
+        [$st] = $this->api('POST', 'reportes/operaciones/estadisticaPartes.php', $filtro, 9802);
+        $this->assertSame(403, $st, 'sin acceso al tablero no imprime');
+        [$st] = $this->api('GET', 'reportes/operaciones/estadisticaPartes.php');
+        $this->assertSame(405, $st);
+    }
+
     public function testPanelDeSubjefatura(): void
     {
         $incendio = $this->parte(['parte_tipo' => 'INCENDIO', 'parte_fecha' => '2025-06-07', 'parte_hora_aviso' => '03:10', 'parte_latitud' => '-0.2477',
             'parte_longitud' => '-79.1834', 'parte_sector' => 'coca cola', 'parte_area_destruida_m2' => 40, 'parte_causante_identificado' => true,
             'tipos_incendio' => [(int) self::$pdo->query("SELECT tipo_incendio_id FROM operaciones.tb_partes_catalogo_tipos_incendio WHERE tipo_incendio_codigo = 'FORESTAL'")->fetchColumn()],
-            'causas' => [['parte_causa_clasificacion' => 'Incendio', 'parte_causa_descripcion' => 'Cortocircuito']],
+            'causas' => [['parte_causa_clasificacion' => 'Incendio', 'parte_causa_descripcion' => 'Eléctrica'], ['parte_causa_descripcion' => 'Descuido']],
+            'victimas' => [['parte_victima_nombres' => 'Ana', 'parte_victima_afectacion' => 'Asfixia'], ['parte_victima_nombres' => 'Luis', 'parte_victima_afectacion' => 'Asfixia']],
             'vehiculos' => [['fk_vehiculo_id' => 9802, 'parte_vehiculo_hora_salida' => '2025-06-07T03:15', 'parte_vehiculo_hora_arribo' => '2025-06-07T03:30']]]);
         [$st, , $t] = $this->api('POST', 'operaciones/setParte.php', $incendio);
         $this->assertSame(201, $st, $t);
@@ -305,7 +346,9 @@ final class PartesApiTest extends TestCase
         $this->assertSame(40.0, (float) $e['incendio']['resumen']['area_destruida_m2']);
         $this->assertSame(1, $e['incendio']['resumen']['causante_identificado']);
         $this->assertSame('Forestal', $e['incendio']['tipos_incendio'][0]['nombre']);
-        $this->assertSame('Cortocircuito', $e['incendio']['causas'][0]['nombre']);
+        $this->assertEqualsCanonicalizing(['Eléctrica', 'Descuido'], array_column($e['incendio']['causas'], 'nombre'), 'varias causas de incendio');
+        $this->assertSame([['nombre' => 'Asfixia', 'detalle' => null, 'partes' => 2]], $e['incendio']['afectaciones']);
+        $this->assertSame([], $e['incendio']['clasificaciones'] ?? [], 'el incendio no lleva tipo de auxilio');
         $this->assertSame('Coca Cola', $e['incendio']['por_sector'][0]['nombre']);
         $this->assertSame(1, $e['incendio']['por_hora'][3]);
         $this->assertSame(1, $e['incendio']['por_dia_semana'][5], 'sábado');
@@ -314,6 +357,41 @@ final class PartesApiTest extends TestCase
         $this->assertSame('INCENDIO', $e['puntos'][0]['tipo']);
         [$st] = $this->api('GET', 'subjefatura/estadisticas/getEstadisticasEmergencias.php', null, 9802);
         $this->assertSame(403, $st);
+    }
+
+    public function testAuxilioEIncendioContraElCatalogo(): void
+    {
+        $tipo = fn(string $c) => (int) self::$pdo->query("SELECT tipo_incendio_id FROM operaciones.tb_partes_catalogo_tipos_incendio WHERE tipo_incendio_codigo = '$c'")->fetchColumn();
+        $naturaleza = (int) self::$pdo->query("SELECT naturaleza_id FROM operaciones.tb_partes_catalogo_naturalezas WHERE naturaleza_codigo = 'VIVIENDA'")->fetchColumn();
+        $incendio = fn(array $c) => $this->parte(array_merge(['parte_tipo' => 'INCENDIO', 'parte_fecha' => '2025-07-01', 'parte_estado' => 'FINALIZADO',
+            'tipos_incendio' => [$tipo('DECLARADO')], 'naturalezas' => [$naturaleza], 'causas' => []], $c));
+        // Causa fuera de la lista (la anterior "Cortocircuito" quedó inactiva: su equivalente es "Eléctrica")
+        [$st, $r] = $this->api('POST', 'operaciones/setParte.php', $incendio(['causas' => [['parte_causa_descripcion' => 'Cortocircuito']]]));
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('no está en la lista', $r['msg']);
+        // Finalizar un incendio declarado exige causa; una falsa alarma no
+        [$st, $r] = $this->api('POST', 'operaciones/setParte.php', $incendio([]));
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('al menos una causa', $r['msg']);
+        [$st, $r, $t] = $this->api('POST', 'operaciones/setParte.php', $incendio(['tipos_incendio' => [$tipo('FALSA_ALARMA')]]));
+        $this->assertSame(201, $st, $t);
+        [, $p] = $this->api('GET', 'operaciones/getPartes.php?id=' . $r['id']);
+        $this->assertSame([], $p['tipos_auxilio'], 'el tipo de auxilio enviado se descarta en un incendio');
+        // Auxilio: la causa debe ser de la clasificación de su tipo de auxilio, y se enlaza al catálogo
+        [$st, $r] = $this->api('POST', 'operaciones/setParte.php', $this->parte(['parte_fecha' => '2025-07-02',
+            'causas' => [['parte_causa_clasificacion' => 'Rescate', 'parte_causa_descripcion' => 'Caída']]]));
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('causas de auxilio', $r['msg']);
+        // Catálogo del formulario: reglas por tipo
+        [$st, $cat] = $this->api('GET', 'operaciones/getCatalogosParte.php');
+        $this->assertSame(200, $st);
+        $this->assertSame('Incendio', $cat['causa_incendio']);
+        $this->assertContains('FALSA_ALARMA', $cat['incendio_sin_causa']);
+        $this->assertSame(['Asfixia', 'Quemaduras', 'Caída', 'Otras'], $cat['afectaciones']);
+        $incendioActivas = array_column(array_filter($cat['causas'], fn($c) => $c['clasificacion'] === 'Incendio'), 'descripcion');
+        $this->assertCount(21, $incendioActivas, 'lista unificada: 18 del sistema anterior + 3');
+        $this->assertSame('Desconocida', end($incendioActivas));
+        $this->assertNotContains('Cortocircuito', $incendioActivas);
     }
 
     public function testMenuAgrupadoYPantallasInactivas(): void
@@ -381,11 +459,48 @@ final class PartesApiTest extends TestCase
         $this->assertSame(['CALLES', 'SATELITE'], array_column($c['mapas'], 'tipo'));
     }
 
+    public function testPelotonDeGuardiaDesdeElDistributivo(): void
+    {
+        $g = fn(string $f, string $h) => $this->api('GET', "operaciones/getGuardiaParte.php?estacion=9801&fecha=$f&hora=$h");
+        [$st, $r, $t] = $g('2025-06-02', '10:00');
+        $this->assertSame(200, $st, $t);
+        $this->assertSame('Segundo pelotón', $r['guardia']['peloton_nombre'], '24/48: el 2 de junio desde las 08:00 está el segundo');
+        $this->assertSame('2025-06-02 08:00', $r['guardia']['guardia_desde']);
+        $this->assertSame('2025-06-03 08:00', $r['guardia']['guardia_hasta']);
+        $this->assertSame([9801], array_column($r['guardia']['personal'], 'personal_id'));
+        $this->assertSame('CLASE DE GUARDIA', $r['guardia']['personal'][0]['cargo']);
+        $this->assertSame('Primer pelotón', $g('2025-06-02', '07:59')[1]['guardia']['peloton_nombre'], 'hasta las 08:00 sigue el primero');
+        $this->assertSame('Primer pelotón', $g('2025-06-04', '09:00')[1]['guardia']['peloton_nombre'], 'el cuarto día vuelve el primero');
+        // Estación lejana 48/96: cada pelotón cubre dos días
+        self::$pdo->exec("UPDATE operaciones.tb_estaciones SET fk_jornada_id = (SELECT jornada_id FROM tthh.tb_jornadas_trabajo WHERE jornada_nombre = 'OPERATIVOS 48H/96H') WHERE estacion_id = 9801");
+        $this->assertSame('Primer pelotón', $g('2025-06-02', '10:00')[1]['guardia']['peloton_nombre']);
+        $this->assertSame('Segundo pelotón', $g('2025-06-03', '08:00')[1]['guardia']['peloton_nombre']);
+        self::$pdo->exec("UPDATE operaciones.tb_estaciones SET fk_jornada_id = (SELECT jornada_id FROM tthh.tb_jornadas_trabajo WHERE jornada_nombre = 'OPERATIVOS 24H/48H') WHERE estacion_id = 9801");
+        // Antes del distributivo no hay pelotón
+        $this->assertNull($g('2025-05-30', '10:00')[1]['guardia']);
+        [$st] = $this->api('GET', 'operaciones/getGuardiaParte.php?estacion=9801&fecha=2025-06-02&hora=10:00', null, 9999);
+        $this->assertSame(403, $st);
+    }
+
     public function testCatalogos(): void
     {
         [$st, $c, $t] = $this->api('GET', 'operaciones/getCatalogosParte.php', null, 9803);
         $this->assertSame(200, $st, $t);
-        $this->assertContains('Evacuación', array_column($c['tipos_auxilio'], 'subclasificacion'));
+        $tipos = array_column($c['tipos_auxilio'], 'clasificacion');
+        $this->assertCount(20, $tipos, 'los 20 tipos de auxilio del formato impreso');
+        $this->assertSame('Rescate / salvamento', $tipos[0]);
+        $this->assertContains('Abrir departamento', $tipos);
+        $auxilio = array_column(array_filter($c['causas'], fn($x) => $x['clasificacion'] === 'Auxilio'), 'descripcion');
+        $this->assertCount(24, $auxilio, 'las 24 causas de auxilio del formato');
+        $this->assertContains('Olvido de llaves', $auxilio);
+        $this->assertSame([], array_values(array_diff(array_unique(array_column($c['causas'], 'clasificacion')), ['Auxilio', 'Incendio'])),
+            'el modelo Excel (Rescate, Soporte vital...) quedó inactivo');
+        $this->assertContains('Cocina', $c['lugares_inicio']);
+        $this->assertNotContains('Escuela EFEESB', array_column($c['estaciones'], 'estacion_nombre'), 'la escuela no registra partes');
+        $personal = array_column($c['personal'], null, 'personal_id');
+        $this->assertArrayHasKey(9801, $personal, 'en funciones');
+        $this->assertArrayNotHasKey(9803, $personal, 'su puesto ya no está en funciones');
+        $this->assertSame('Segundo pelotón', $personal[9801]['dist_peloton'], 'pelotón del distributivo activo');
         $this->assertContains('Bro. V.', $c['rangos']);
         $this->assertContains('10-1', $c['claves']);
         $this->assertContains(9801, array_map('intval', array_column($c['vehiculos'], 'vehiculo_id')));

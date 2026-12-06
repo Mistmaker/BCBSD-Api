@@ -58,6 +58,15 @@ final class PartesTest extends TestCase
             'cantidad' => [['insumos' => [['parte_recurso_descripcion' => 'Gasa', 'parte_recurso_cantidad' => 0]]], 'mayor a 0'],
             'coordenadas' => [['parte_latitud' => '95'], 'Coordenadas'],
             'croquis' => [['parte_croquis_url' => 'javascript:alert(1)'], 'http'],
+            'causa de incendio en auxilio' => [['causas' => [['parte_causa_clasificacion' => 'Incendio', 'parte_causa_descripcion' => 'Eléctrica']]], 'parte de incendio'],
+            'causa de rescate en auxilio' => [['causas' => [['parte_causa_clasificacion' => 'Rescate', 'parte_causa_descripcion' => 'Caída']]], 'causas de auxilio'],
+            'tipo de auxilio repetido' => [['tipos_auxilio' => [['parte_auxilio_clasificacion' => 'Baldeo'], ['parte_auxilio_clasificacion' => 'baldeo']]], 'repetido'],
+            'causa repetida' => [['parte_tipo' => 'INCENDIO', 'causas' => [['parte_causa_descripcion' => 'Rayo'], ['parte_causa_descripcion' => 'rayo']]], 'ya está registrada'],
+            'causa de auxilio en incendio' => [['parte_tipo' => 'INCENDIO', 'causas' => [['parte_causa_clasificacion' => 'Rescate', 'parte_causa_descripcion' => 'Caída']]], 'causas de incendio'],
+            'afectación inválida' => [['parte_tipo' => 'INCENDIO', 'victimas' => [['parte_victima_nombres' => 'X', 'parte_victima_afectacion' => 'Golpe']]], 'afectación'],
+            'finalizar auxilio sin tipo' => [['parte_estado' => 'FINALIZADO'], 'tipo de auxilio'],
+            'finalizar incendio sin tipo' => [['parte_tipo' => 'INCENDIO', 'parte_estado' => 'FINALIZADO', 'naturalezas' => [3]], 'tipo de incendio'],
+            'finalizar incendio sin naturaleza' => [['parte_tipo' => 'INCENDIO', 'parte_estado' => 'FINALIZADO', 'tipos_incendio' => [2]], 'naturaleza'],
             'estado anulado' => [['parte_estado' => 'ANULADO'], 'Anular'],
             'aviso posterior' => [['parte_fecha_aviso' => '2026-11-21'], 'posterior'],
         ];
@@ -84,5 +93,50 @@ final class PartesTest extends TestCase
         $this->assertSame('2026-11-20 10:05:00', parteFechaHora('2026-11-20T10:05', 'x'));
         $this->expectException(ValidacionException::class);
         parteFechaHora('2026-02-30T10:05', 'x');
+    }
+
+    public function testCaracteristicasPorTipo(): void
+    {
+        // Incendio: varias causas de la lista de incendio, sin tipo de auxilio, con afectación de víctimas
+        $d = parteValidar($this->base(['parte_tipo' => 'INCENDIO', 'parte_estado' => 'FINALIZADO', 'tipos_incendio' => [2], 'naturalezas' => [1],
+            'tipos_auxilio' => [['parte_auxilio_clasificacion' => 'Auxilio']],
+            'causas' => [['parte_causa_descripcion' => 'Eléctrica'], ['parte_causa_clasificacion' => 'incendio', 'parte_causa_descripcion' => 'Descuido', 'parte_causa_especifique' => 'Vela']],
+            'victimas' => [['parte_victima_nombres' => 'X', 'parte_victima_afectacion' => 'quemaduras']]]), '2026-11-22');
+        $this->assertSame([], $d['tipos_auxilio'], 'el tipo de auxilio no se guarda en un incendio');
+        $this->assertSame(['Incendio', 'Incendio'], array_column($d['causas'], 'parte_causa_clasificacion'));
+        $this->assertSame(['Eléctrica', 'Descuido'], array_column($d['causas'], 'parte_causa_descripcion'));
+        $this->assertSame('Quemaduras', $d['victimas'][0]['parte_victima_afectacion']);
+        $this->assertSame([2], $d['tipos_incendio']);
+
+        // Auxilio: tipos y causas del formato impreso (listas planas); la afectación de víctimas no aplica
+        $a = parteValidar($this->base(['parte_estado' => 'FINALIZADO', 'tipos_auxilio' => [['parte_auxilio_clasificacion' => 'Rescate / salvamento'], ['parte_auxilio_clasificacion' => 'Evacuación']],
+            'causas' => [['parte_causa_descripcion' => 'Caída a pozo de agua'], ['parte_causa_clasificacion' => 'auxilio', 'parte_causa_descripcion' => 'Otros']],
+            'victimas' => [['parte_victima_nombres' => 'Y', 'parte_victima_afectacion' => 'Asfixia']],
+            'tipos_incendio' => [2], 'parte_tipo_especifique' => 'Rescate de un can', 'parte_causa_especifique' => 'Pozo sin protección']), '2026-11-22');
+        $this->assertSame(['', ''], array_column($a['tipos_auxilio'], 'parte_auxilio_subclasificacion'));
+        $this->assertSame(['Auxilio', 'Auxilio'], array_column($a['causas'], 'parte_causa_clasificacion'));
+        $this->assertNull($a['victimas'][0]['parte_victima_afectacion']);
+        $this->assertSame([], $a['tipos_incendio']);
+        $this->assertSame('Rescate de un can', $a['cab']['parte_tipo_especifique']);
+        $this->assertSame('Pozo sin protección', $a['cab']['parte_causa_especifique']);
+    }
+
+    public function testPelotonDeGuardia(): void
+    {
+        // 24/48 con 3 pelotones desde el 1 de diciembre a las 08:00 (ejemplo del área operativa)
+        $inicio = '2026-12-01 08:00';
+        $this->assertSame(0, parteTurno($inicio, 24, 3, '2026-12-01 08:00'), 'primer pelotón');
+        $this->assertSame(0, parteTurno($inicio, 24, 3, '2026-12-02 07:59'), 'hasta las 08:00 del día siguiente');
+        $this->assertSame(1, parteTurno($inicio, 24, 3, '2026-12-02 08:00'), 'segundo pelotón');
+        $this->assertSame(2, parteTurno($inicio, 24, 3, '2026-12-03 10:00'), 'tercer pelotón');
+        $this->assertSame(0, parteTurno($inicio, 24, 3, '2026-12-04 08:00'), 'vuelve el primero');
+        $this->assertSame(2, parteTurno($inicio, 24, 3, '2026-12-01 07:59'), 'antes del inicio: rotación hacia atrás');
+        // 48/96 (estaciones lejanas): cada pelotón cubre dos días
+        $this->assertSame(0, parteTurno($inicio, 48, 3, '2026-12-02 20:00'));
+        $this->assertSame(1, parteTurno($inicio, 48, 3, '2026-12-03 08:00'));
+        $this->assertSame(0, parteTurno($inicio, 48, 3, '2026-12-07 08:00'));
+        // Un solo pelotón o jornada no rotativa
+        $this->assertSame(0, parteTurno($inicio, 24, 1, '2026-12-05 08:00'));
+        $this->assertSame(0, parteTurno($inicio, 0, 3, '2026-12-05 08:00'));
     }
 }
