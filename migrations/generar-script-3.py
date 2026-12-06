@@ -115,6 +115,8 @@ SELECT (SELECT persona_id FROM resources.tb_personas WHERE persona_doc_identidad
        'admin', '$2y$10$C64q4N9kT3MqHUyzmqjpIe2x8/GGYSgIK2ZjDmthuP2NasZqazLxO', true
  WHERE NOT EXISTS (SELECT 1 FROM admin.tb_usuarios);
 """),
+    ("12.1 GESTIÓN DOCUMENTAL (fase 1): organigrama, tipos y numeración, documentos, recorrido, ventanilla, parámetros y privilegios",
+     leer('migrations/documental/01-gestion-documental.sql')),
     ("13. PARÁMETROS DEL SISTEMA (tipos unificados, historial de cambios y privilegios de la pantalla)",
      leer('migrations/admin/04-parametros.sql')),
     ("14. MENÚ ORDENADO Y AGRUPADO (Panel, Parámetros, Gestión...), privilegio APH y pantallas en desuso",

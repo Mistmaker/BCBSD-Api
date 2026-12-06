@@ -13,6 +13,7 @@ const DOC_TIPOS = [
     'capacitaciones' => 'CAP',
     'reconocimientos' => 'REC',
     'cargas-familiares' => 'CFA',
+    'documental' => 'DOC', // gestión documental: escaneados de ventanilla
 ];
 
 /** 'LIC' + ['C1', '1712345675'] -> 'LIC-C1-1712345675.pdf' (solo letras, números y guiones) */

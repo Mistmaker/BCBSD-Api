@@ -428,6 +428,13 @@ ON CONFLICT DO NOTHING;
 
 PERFORM setval(pg_get_serial_sequence('tthh.tb_direcciones', 'direccion_id'), (SELECT MAX(direccion_id) FROM tthh.tb_direcciones));
 
+-- Organigrama: unidad superior (también completa bases importadas antes de esta columna; no pisa lo editado)
+UPDATE tthh.tb_direcciones d SET fk_direccion_id = t.padre
+  FROM dblink('legacy', $$ SELECT direccion_id, fk_direccion_id FROM tthh.tb_direcciones WHERE fk_direccion_id IS NOT NULL $$)
+       AS t (direccion_id integer, padre integer)
+ WHERE d.direccion_id = t.direccion_id AND d.fk_direccion_id IS NULL AND t.padre <> t.direccion_id
+   AND EXISTS (SELECT 1 FROM tthh.tb_direcciones x WHERE x.direccion_id = t.padre);
+
 INSERT INTO administrativo.tb_vehiculos (
     vehiculo_id,
     fk_usuario_id,
