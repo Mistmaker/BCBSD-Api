@@ -385,8 +385,9 @@ function gdDestinatarios(Database $db, int $id): array
 {
     $db->query('SELECT x.*, d.direccion_nombre, d.direccion_siglas, v.usuario_nombre, v.puesto_nombre,
                        COALESCE(x.destinatario_nombre, v.usuario_nombre, tv.usuario_nombre) AS nombre_mostrar,
-                       COALESCE(x.destinatario_cargo, v.puesto_nombre, tv.puesto_nombre,
-                                CASE WHEN d.direccion_id IS NOT NULL THEN \'Titular de \' || d.direccion_nombre END) AS cargo_mostrar
+                       COALESCE(x.destinatario_cargo, v.puesto_nombre,
+                                CASE WHEN t.designado THEN \'RESPONSABLE DE \' || d.direccion_nombre END, tv.puesto_nombre,
+                                CASE WHEN d.direccion_id IS NOT NULL THEN \'TITULAR DE \' || d.direccion_nombre END) AS cargo_mostrar
                   FROM documental.tb_destinatarios x
                   LEFT JOIN tthh.tb_direcciones d ON d.direccion_id = x.fk_direccion_id
                   LEFT JOIN documental.vw_usuarios v ON v.usuario_id = x.fk_usuario_id

@@ -81,7 +81,7 @@ try {
         'marca_html' => $marca,
         'tipo' => e(mb_strtoupper($doc['tipo_nombre'] ?? 'DOCUMENTO')),
         'numero' => e($emitido ? $doc['documento_numero'] : 'S/N'),
-        'lugar_fecha' => e(trim(($inst['sistema_ciudad'] ?? '') !== '' ? $inst['sistema_ciudad'] . ', ' : '')
+        'lugar_fecha' => e((trim($inst['sistema_ciudad'] ?? '') !== '' ? trim($inst['sistema_ciudad']) . ', ' : '')
             . gdFechaLarga($doc['documento_fecha'] ?: date('Y-m-d'))),
         'encabezado_html' => $encabezado,
         'contenido_html' => $contenido,

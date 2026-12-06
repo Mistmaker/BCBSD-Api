@@ -25,7 +25,7 @@ try {
     $secuencias = array_map(function ($s) use ($siglas, $digitos) {
         $s['siguiente'] = $s['direccion_siglas']
             ? gdNumero($siglas, $s['direccion_siglas'], (int) $s['secuencia_anio'], (int) $s['secuencia_ultimo'] + 1, $digitos, $s['tipo_sufijo'],
-                $s['tipo_iniciales_firmante'] ? 'XX' : null)
+                $s['tipo_iniciales_firmante'] ? 'INICIALES' : null)
             : null;
         return $s;
     }, $db->resultset());
