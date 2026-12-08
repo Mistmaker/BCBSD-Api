@@ -70,7 +70,7 @@ function operListar(Database $db, string $donde = '', array $params = []): array
 function operCompletar(array $o, int $diasAviso, ?string $hoy = null, bool $exigirSustento = false): array
 {
     $o['licencia_vigencia'] = operVigencia($o['conductor_licencia_validez'], $diasAviso, $hoy);
-    // EN FUNCIONES de verdad: asignación y ficha en funciones, sin salida y puesto activo (vista tthh.vw_personal_puestos_vigentes)
+    // EN FUNCIONES de verdad: asignación y ficha en funciones y puesto activo (vista tthh.vw_personal_puestos_vigentes)
     $o['en_funciones'] = array_key_exists('ppersonal_vigente', $o) ? (bool) $o['ppersonal_vigente'] : $o['ppersonal_estado'] === 'EN FUNCIONES';
     $o['tiene_sustento'] = docExiste($o['conductor_pdf'] ?? null);
     $o['habilitado'] = $o['conductor_estado'] === 'ACTIVO' && $o['en_funciones'] && $o['licencia_vigencia'] !== 'VENCIDA'

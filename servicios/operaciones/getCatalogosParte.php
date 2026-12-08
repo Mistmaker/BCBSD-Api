@@ -36,7 +36,7 @@ try {
         'vehiculos' => $lista("SELECT vehiculo_id, vehiculo_placa, vehiculo_sigla, vehiculo_tipo, fk_estacion_id
                                  FROM administrativo.tb_vehiculos WHERE COALESCE(vehiculo_estado, 'ACTIVO') NOT IN ('INACTIVO', 'BAJA', 'ELIMINADO')
                                 ORDER BY vehiculo_sigla, vehiculo_placa"),
-        // Personal vigente (tthh.vw_personal_puestos_vigentes: asignación y ficha EN FUNCIONES, sin salida, puesto activo). Con su unidad y pelotón en el
+        // Personal vigente (tthh.vw_personal_puestos_vigentes: asignación y ficha EN FUNCIONES, puesto activo). Con su unidad y pelotón en el
         // distributivo activo de hoy, para proponer primero a quienes están en la estación del parte.
         'personal' => $lista("SELECT * FROM (SELECT DISTINCT ON (pp.persona_id) pp.personal_id, pp.persona_doc_identidad, pp.persona_apellidos, pp.persona_nombres,
                                      pp.puesto_nombre, pp.puesto_modalidad, concat(pp.persona_apellidos, ' ', pp.persona_nombres) AS nombre, pp.fk_estacion_id,

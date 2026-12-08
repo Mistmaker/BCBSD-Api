@@ -3,7 +3,7 @@ require_once __DIR__ . '/../../classes/auth.php';
 $auth = requireAuth();
 require_once __DIR__ . '/../../classes/api.php';
 // GET -> todo el personal EN FUNCIONES para los selectores (una fila por persona; vista tthh.vw_personal_en_funciones:
-//        asignación y ficha EN FUNCIONES, sin fecha de salida vencida y puesto activo).
+//        asignación y ficha EN FUNCIONES y puesto activo).
 // ?id=N -> una asignación de puesto (ppersonal_id) en cualquier estado, para mostrar a quien ya figura en un documento.
 apiMetodo(['GET']);
 try {

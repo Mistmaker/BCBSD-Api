@@ -5,7 +5,8 @@
 -- Un puesto asignado está vigente cuando:
 --   * la asignación (tb_personal_puestos.ppersonal_estado) está EN FUNCIONES,
 --   * la ficha del funcionario (tb_personal.personal_estado) está EN FUNCIONES (vacía se toma como EN FUNCIONES),
---   * no tiene fecha de salida o la fecha de salida aún no llega,
+--   La fecha de salida NO se usa: en el sistema anterior es la del fin del contrato y el funcionario sigue trabajando al
+--   renovarlo; quien sale de verdad deja de estar EN FUNCIONES. (Pendiente: historial de contratos y cambios de puesto.)
 --   * el puesto no está INACTIVO ni ELIMINADO.
 -- tthh.vw_personal_simple se mantiene SIN filtro: sirve para mostrar el nombre de quien firmó documentos antiguos.
 
@@ -19,7 +20,6 @@ SELECT pp.ppersonal_id, p.personal_id, pe.persona_id, pe.persona_doc_identidad, 
   JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
  WHERE upper(trim(pp.ppersonal_estado)) = 'EN FUNCIONES'
    AND upper(trim(COALESCE(p.personal_estado, 'EN FUNCIONES'))) = 'EN FUNCIONES'
-   AND (pp.personal_fecha_salida IS NULL OR pp.personal_fecha_salida > current_date)
    AND upper(trim(COALESCE(pu.puesto_estado, 'ACTIVO'))) NOT IN ('INACTIVO', 'ELIMINADO');
 
 -- Una fila por persona (si quedó con dos fichas o dos puestos vigentes, el ingreso más reciente; a igual fecha, el último registro)
