@@ -14,6 +14,7 @@ const DOC_TIPOS = [
     'reconocimientos' => 'REC',
     'cargas-familiares' => 'CFA',
     'documental' => 'DOC', // gestión documental: escaneados de ventanilla
+    'contratos' => 'CTR', // talento humano: contratos y nombramientos del personal
 ];
 
 /** 'LIC' + ['C1', '1712345675'] -> 'LIC-C1-1712345675.pdf' (solo letras, números y guiones) */

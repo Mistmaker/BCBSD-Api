@@ -6,7 +6,8 @@
 --   * la asignación (tb_personal_puestos.ppersonal_estado) está EN FUNCIONES,
 --   * la ficha del funcionario (tb_personal.personal_estado) está EN FUNCIONES (vacía se toma como EN FUNCIONES),
 --   La fecha de salida NO se usa: en el sistema anterior es la del fin del contrato y el funcionario sigue trabajando al
---   renovarlo; quien sale de verdad deja de estar EN FUNCIONES. (Pendiente: historial de contratos y cambios de puesto.)
+--   renovarlo; quien sale de verdad deja de estar EN FUNCIONES. El historial de contratos y su situación (vencido, por
+--   vencer...) están en 02-historial-contratos-puestos.sql y son informativos: no cambian esta regla.
 --   * el puesto no está INACTIVO ni ELIMINADO.
 -- tthh.vw_personal_simple se mantiene SIN filtro: sirve para mostrar el nombre de quien firmó documentos antiguos.
 

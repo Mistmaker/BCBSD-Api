@@ -18,7 +18,7 @@ ALTER TABLE admin.tb_roles ADD COLUMN IF NOT EXISTS rol_estado text;
 
 -- 2. Orden de los módulos
 UPDATE admin.tb_modulos m SET modulo_orden = v.orden
-  FROM (VALUES ('Dir. Administrativa', 10), ('Operaciones', 20), ('Subjefatura', 30), ('Archivo', 40), ('Gestión documental', 50), ('Administración', 90)) AS v(nombre, orden)
+  FROM (VALUES ('Dir. Administrativa', 10), ('Talento Humano', 15), ('Operaciones', 20), ('Subjefatura', 30), ('Archivo', 40), ('Gestión documental', 50), ('Administración', 90)) AS v(nombre, orden)
  WHERE m.modulo_nombre = v.nombre AND m.modulo_orden = 100;
 
 -- 3. Grupos (submódulos) nuevos, buscados por módulo y nombre
@@ -40,6 +40,7 @@ UPDATE admin.tb_submodulos s SET submodulo_orden = v.orden, submodulo_menu = v.m
                ('Operaciones', 'Distributivo', 30, 'GRUPO'),
                ('Subjefatura', 'Panel', 10, 'DIRECTO'), ('Subjefatura', 'Atención prehospitalaria', 20, 'GRUPO'),
                ('Subjefatura', 'Voluntarios', 30, 'GRUPO'),
+               ('Talento Humano', 'Panel', 10, 'DIRECTO'),
                ('Gestión documental', 'Panel', 10, 'DIRECTO'), ('Gestión documental', 'Documentos', 20, 'GRUPO'),
                ('Gestión documental', 'Parámetros', 30, 'GRUPO'),
                ('Administración', 'Usuarios y perfiles', 10, 'GRUPO'), ('Administración', 'Parámetros', 20, 'GRUPO')) AS v(modulo, nombre, orden, menu)
@@ -105,7 +106,11 @@ BEGIN
         ('SBJ_VOLUNTARIOS', 'Subjefatura', 'Voluntarios', 10, 'Voluntarios', NULL, '{Voluntarios}'),
         ('SBJ_UBV_ACTIVIDADES', 'Subjefatura', 'Voluntarios', 20, 'Actividades', 'Actividades de voluntarios', '{Voluntarios}'),
         ('SBJ_UBV_EVENTOS', 'Subjefatura', 'Voluntarios', 30, 'Eventos', 'Eventos de voluntarios', '{Voluntarios}'),
-        -- Administración del sistema
+        -- Talento Humano
+        ('TTHH_PERSONAL', 'Talento Humano', 'Panel', 10, 'Panel', NULL, '{Panel}'),
+        ('TTHH_CONTRATO_GESTIONAR', 'Talento Humano', 'Panel', 11, NULL, NULL, '{Panel}'),
+        ('TTHH_MOVIMIENTO_REGISTRAR', 'Talento Humano', 'Panel', 12, NULL, NULL, '{Panel}'),
+        -- Gestión documental
         ('DOC_BANDEJA', 'Gestión documental', 'Panel', 10, 'Panel', 'Bandejas de documentos', '{Panel}'),
         ('DOC_REDACTAR', 'Gestión documental', 'Documentos', 10, NULL, NULL, '{Documentos}'),
         ('DOC_VENTANILLA', 'Gestión documental', 'Documentos', 20, 'Ventanilla', NULL, '{Documentos}'),

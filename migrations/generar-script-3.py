@@ -90,8 +90,12 @@ secciones = [
      leer('migrations/operaciones/03-partes-formato-distributivo.sql')),
     ("10.1 PERSONAL EN FUNCIONES (vistas únicas para los selects de personal)",
      leer('migrations/tthh/01-personal-en-funciones.sql')),
+    ("10.2 HISTORIAL DE CONTRATOS Y CAMBIOS DE PUESTO (tablas, situación del contrato, parámetros y privilegios de Talento Humano)",
+     leer('migrations/tthh/02-historial-contratos-puestos.sql')),
     ("11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional",
      importacion_como_bloque(leer('migrations/base/03-importacion-sistema-anterior.sql'), leer('migrations/mantenimiento/03-importacion-db_cbsd.sql'))),
+    ("11.1 CONTRATOS Y MOVIMIENTOS A PARTIR DE LAS ASIGNACIONES DE PUESTO (después de la importación; no borra datos)",
+     leer('migrations/tthh/03-contratos-desde-asignaciones.sql')),
     ("12. REGISTRO INICIAL DE LA INSTITUCIÓN Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
                               sistema_telefono, sistema_correo, sistema_sitioweb, sistema_facebook, sistema_twitter)
 SELECT 'CUERPO DE BOMBEROS SANTO DOMINGO', 'CBSD', 'Juntos hacia el crecimiento institucional', 'Santo Domingo',

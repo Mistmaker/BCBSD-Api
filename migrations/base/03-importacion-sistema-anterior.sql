@@ -794,6 +794,8 @@ PERFORM setval(pg_get_serial_sequence('tthh.tb_personal_puestos', 'ppersonal_id'
 -- Estados del personal al día con el sistema anterior: lo ya importado no se repite (ON CONFLICT DO NOTHING), así que
 -- quien salió o cambió de puesto después de la primera importación seguía EN FUNCIONES. Solo se actualiza la fila que es
 -- la misma en ambas bases (mismo id y misma persona / mismo funcionario); no se borra nada.
+-- Las asignaciones que Talento Humano ya gestiona en este sistema (cambio de puesto o contrato registrado o corregido aquí,
+-- migrations/tthh/02-historial-contratos-puestos.sql) no se sobrescriben: el sistema anterior ya no está al día con ellas.
 UPDATE tthh.tb_personal n
    SET personal_estado = t.personal_estado
   FROM dblink('legacy', $$ SELECT personal_id, fk_persona_id, personal_estado FROM tthh.tb_personal $$)
@@ -817,7 +819,12 @@ UPDATE tthh.tb_personal_puestos n
              personal_motivo_salida text)
  WHERE n.ppersonal_id = t.ppersonal_id AND n.fk_personal_id = t.fk_personal_id AND n.fk_puesto_id = t.fk_puesto_id
    AND (n.ppersonal_estado, n.personal_fecha_salida, n.personal_motivo_salida)
-       IS DISTINCT FROM (t.ppersonal_estado, t.personal_fecha_salida, t.personal_motivo_salida);
+       IS DISTINCT FROM (t.ppersonal_estado, t.personal_fecha_salida, t.personal_motivo_salida)
+   AND NOT EXISTS (SELECT 1 FROM tthh.tb_personal_movimientos m
+                    WHERE m.movimiento_origen = 'SISTEMA' AND n.ppersonal_id IN (m.fk_ppersonal_anterior, m.fk_ppersonal_nuevo))
+   AND NOT EXISTS (SELECT 1 FROM tthh.tb_personal_contratos c
+                    WHERE c.fk_ppersonal_id = n.ppersonal_id
+                      AND (c.contrato_origen = 'SISTEMA' OR c.contrato_actualizado IS NOT NULL OR c.contrato_estado = 'ANULADO'));
 
 -- Filas con el mismo id pero otra persona (la base nueva ya tenía datos propios): no se tocan; se avisan para revisarlas
 RAISE NOTICE 'Personal: fichas con el mismo id y otra persona que en db_cbsd: %; asignaciones de puesto con el mismo id y otro funcionario o puesto: %.',
