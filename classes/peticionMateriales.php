@@ -90,8 +90,8 @@ function pdmAutorizaPorDefecto(Database $db): ?array
 {
     $puesto = (int) parametro($db, 'PDM_AUTORIZA_PUESTO_ID', 4);
     $db->query("SELECT pp.ppersonal_id, vps.nombre_completo, vps.puesto_nombre
-                  FROM tthh.tb_personal_puestos pp JOIN tthh.vw_personal_simple vps USING (ppersonal_id)
-                 WHERE pp.fk_puesto_id = :p AND pp.ppersonal_estado = 'EN FUNCIONES' ORDER BY pp.ppersonal_id DESC LIMIT 1");
+                  FROM tthh.vw_personal_puestos_vigentes pp JOIN tthh.vw_personal_simple vps USING (ppersonal_id)
+                 WHERE pp.puesto_id = :p ORDER BY pp.ppersonal_id DESC LIMIT 1");
     $db->bind(':p', $puesto);
     $f = $db->single();
     return $f ? ['ppersonal_id' => (int) $f['ppersonal_id'], 'nombre_completo' => $f['nombre_completo'], 'puesto_nombre' => $f['puesto_nombre']] : null;

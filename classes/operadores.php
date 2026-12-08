@@ -44,7 +44,8 @@ function operListar(Database $db, string $donde = '', array $params = []): array
                        c.conductor_licencia_validez::text AS conductor_licencia_validez, c.conductor_registro, c.conductor_pdf,
                        l.licencia_tipo, l.licencia_categoria, l.licencia_descripcion,
                        p.personal_id, p.personal_estado, pe.persona_id, pe.persona_doc_identidad, pe.persona_nombres, pe.persona_apellidos,
-                       pp.ppersonal_id, pp.ppersonal_estado, pu.puesto_nombre, pu.puesto_modalidad
+                       pp.ppersonal_id, pp.ppersonal_estado, pu.puesto_nombre, pu.puesto_modalidad,
+                       EXISTS (SELECT 1 FROM tthh.vw_personal_puestos_vigentes v WHERE v.ppersonal_id = pp.ppersonal_id) AS ppersonal_vigente
                   FROM tthh.tb_conductores c
                   JOIN tthh.tb_personal p ON p.personal_id = c.fk_personal_id
                   JOIN resources.tb_personas pe ON pe.persona_id = p.fk_persona_id
@@ -52,7 +53,8 @@ function operListar(Database $db, string $donde = '', array $params = []): array
                   LEFT JOIN tthh.tb_personal_puestos pp ON pp.fk_personal_id = p.personal_id
                   LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
                  WHERE TRUE $donde
-                 ORDER BY c.conductor_id, (pp.ppersonal_estado = 'EN FUNCIONES') DESC NULLS LAST, pp.ppersonal_id DESC NULLS LAST");
+                 ORDER BY c.conductor_id, EXISTS (SELECT 1 FROM tthh.vw_personal_puestos_vigentes v WHERE v.ppersonal_id = pp.ppersonal_id) DESC,
+                          (pp.ppersonal_estado = 'EN FUNCIONES') DESC NULLS LAST, pp.ppersonal_id DESC NULLS LAST");
     foreach ($params as $k => $v) {
         $db->bind($k, $v);
     }
@@ -68,7 +70,8 @@ function operListar(Database $db, string $donde = '', array $params = []): array
 function operCompletar(array $o, int $diasAviso, ?string $hoy = null, bool $exigirSustento = false): array
 {
     $o['licencia_vigencia'] = operVigencia($o['conductor_licencia_validez'], $diasAviso, $hoy);
-    $o['en_funciones'] = $o['ppersonal_estado'] === 'EN FUNCIONES';
+    // EN FUNCIONES de verdad: asignación y ficha en funciones, sin salida y puesto activo (vista tthh.vw_personal_puestos_vigentes)
+    $o['en_funciones'] = array_key_exists('ppersonal_vigente', $o) ? (bool) $o['ppersonal_vigente'] : $o['ppersonal_estado'] === 'EN FUNCIONES';
     $o['tiene_sustento'] = docExiste($o['conductor_pdf'] ?? null);
     $o['habilitado'] = $o['conductor_estado'] === 'ACTIVO' && $o['en_funciones'] && $o['licencia_vigencia'] !== 'VENCIDA'
         && (!$exigirSustento || $o['tiene_sustento']);

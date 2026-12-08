@@ -34,9 +34,9 @@ SELECT DISTINCT ON (u.usuario_id)
        pu.puesto_nombre, pu.fk_direccion_id AS direccion_id, COALESCE(upper(pu.puesto_direccion) = 'SI', false) AS es_jefe
   FROM admin.tb_usuarios u
   LEFT JOIN resources.tb_personas pe ON pe.persona_id = u.fk_persona_id
-  LEFT JOIN tthh.tb_personal p ON p.fk_persona_id = u.fk_persona_id AND p.personal_estado = 'EN FUNCIONES'
-  LEFT JOIN tthh.tb_personal_puestos pp ON pp.fk_personal_id = p.personal_id AND pp.ppersonal_estado = 'EN FUNCIONES'
-  LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+  -- Puesto vigente (tthh.vw_personal_puestos_vigentes, sección 10.1): en funciones, sin salida y puesto activo
+  LEFT JOIN tthh.vw_personal_puestos_vigentes pp ON pp.persona_id = u.fk_persona_id
+  LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.puesto_id
  ORDER BY u.usuario_id, COALESCE(upper(pu.puesto_direccion) = 'SI', false) DESC, pp.ppersonal_id DESC NULLS LAST;
 
 -- Titular de cada unidad: el designado o el jefe en funciones con usuario activo

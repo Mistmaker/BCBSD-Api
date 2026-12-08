@@ -3260,6 +3260,42 @@ SELECT 'OPE_PARTE_LUGARES_INICIO',
 
 
 -- ======================================================================================================
+-- 10.1 PERSONAL EN FUNCIONES (vistas únicas para los selects de personal)
+-- ======================================================================================================
+-- Personal EN FUNCIONES: una sola definición para todos los selects de personal (partes, órdenes de movilización,
+-- mantenimiento, abastecimiento, APH, distributivos, petición de materiales...).
+-- Re-ejecutable (CREATE OR REPLACE VIEW). No cambia datos.
+--
+-- Un puesto asignado está vigente cuando:
+--   * la asignación (tb_personal_puestos.ppersonal_estado) está EN FUNCIONES,
+--   * la ficha del funcionario (tb_personal.personal_estado) está EN FUNCIONES (vacía se toma como EN FUNCIONES),
+--   * no tiene fecha de salida o la fecha de salida aún no llega,
+--   * el puesto no está INACTIVO ni ELIMINADO.
+-- tthh.vw_personal_simple se mantiene SIN filtro: sirve para mostrar el nombre de quien firmó documentos antiguos.
+
+CREATE OR REPLACE VIEW tthh.vw_personal_puestos_vigentes AS
+SELECT pp.ppersonal_id, p.personal_id, pe.persona_id, pe.persona_doc_identidad, pe.persona_apellidos, pe.persona_nombres,
+       pu.puesto_id, pu.puesto_nombre, pu.puesto_modalidad, p.fk_estacion_id, pp.personal_fecha_ingreso,
+       concat(pe.persona_apellidos, ' ', pe.persona_nombres, ' ', pu.puesto_nombre) AS nombre_completo
+  FROM tthh.tb_personal_puestos pp
+  JOIN tthh.tb_personal p ON p.personal_id = pp.fk_personal_id
+  JOIN resources.tb_personas pe ON pe.persona_id = p.fk_persona_id
+  JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+ WHERE upper(trim(pp.ppersonal_estado)) = 'EN FUNCIONES'
+   AND upper(trim(COALESCE(p.personal_estado, 'EN FUNCIONES'))) = 'EN FUNCIONES'
+   AND (pp.personal_fecha_salida IS NULL OR pp.personal_fecha_salida > current_date)
+   AND upper(trim(COALESCE(pu.puesto_estado, 'ACTIVO'))) NOT IN ('INACTIVO', 'ELIMINADO');
+
+-- Una fila por persona (si quedó con dos fichas o dos puestos vigentes, el ingreso más reciente; a igual fecha, el último registro)
+CREATE OR REPLACE VIEW tthh.vw_personal_en_funciones AS
+SELECT * FROM (
+    SELECT DISTINCT ON (v.persona_id) v.*
+      FROM tthh.vw_personal_puestos_vigentes v
+     ORDER BY v.persona_id, v.personal_fecha_ingreso DESC NULLS LAST, v.ppersonal_id DESC
+) x;
+
+
+-- ======================================================================================================
 -- 11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional
 -- ======================================================================================================
 CREATE EXTENSION IF NOT EXISTS dblink;
@@ -4070,6 +4106,40 @@ BEGIN
 
         PERFORM setval(pg_get_serial_sequence('tthh.tb_personal_puestos', 'ppersonal_id'), (SELECT MAX(ppersonal_id) FROM tthh.tb_personal_puestos));
 
+        UPDATE tthh.tb_personal n
+           SET personal_estado = t.personal_estado
+          FROM dblink('legacy', $$ SELECT personal_id, fk_persona_id, personal_estado FROM tthh.tb_personal $$)
+               AS t (personal_id integer, fk_persona_id integer, personal_estado text)
+         WHERE n.personal_id = t.personal_id AND n.fk_persona_id = t.fk_persona_id
+           AND n.personal_estado IS DISTINCT FROM t.personal_estado;
+
+        UPDATE tthh.tb_puestos n
+           SET puesto_estado = t.puesto_estado
+          FROM dblink('legacy', $$ SELECT puesto_id, puesto_nombre, puesto_estado FROM tthh.tb_puestos $$)
+               AS t (puesto_id integer, puesto_nombre text, puesto_estado text)
+         WHERE n.puesto_id = t.puesto_id AND upper(trim(n.puesto_nombre)) = upper(trim(t.puesto_nombre))
+           AND n.puesto_estado IS DISTINCT FROM t.puesto_estado;
+
+        UPDATE tthh.tb_personal_puestos n
+           SET ppersonal_estado = t.ppersonal_estado, personal_fecha_salida = t.personal_fecha_salida,
+               personal_motivo_salida = t.personal_motivo_salida
+          FROM dblink('legacy', $$ SELECT ppersonal_id, fk_personal_id, fk_puesto_id, ppersonal_estado, personal_fecha_salida, personal_motivo_salida
+                                     FROM tthh.tb_personal_puestos $$)
+               AS t (ppersonal_id integer, fk_personal_id integer, fk_puesto_id integer, ppersonal_estado text, personal_fecha_salida date,
+                     personal_motivo_salida text)
+         WHERE n.ppersonal_id = t.ppersonal_id AND n.fk_personal_id = t.fk_personal_id AND n.fk_puesto_id = t.fk_puesto_id
+           AND (n.ppersonal_estado, n.personal_fecha_salida, n.personal_motivo_salida)
+               IS DISTINCT FROM (t.ppersonal_estado, t.personal_fecha_salida, t.personal_motivo_salida);
+
+        RAISE NOTICE 'Personal: fichas con el mismo id y otra persona que en db_cbsd: %; asignaciones de puesto con el mismo id y otro funcionario o puesto: %.',
+            (SELECT count(*) FROM tthh.tb_personal n
+               JOIN dblink('legacy', $$ SELECT personal_id, fk_persona_id FROM tthh.tb_personal $$) AS t (personal_id integer, fk_persona_id integer)
+                 ON t.personal_id = n.personal_id AND t.fk_persona_id IS DISTINCT FROM n.fk_persona_id),
+            (SELECT count(*) FROM tthh.tb_personal_puestos n
+               JOIN dblink('legacy', $$ SELECT ppersonal_id, fk_personal_id, fk_puesto_id FROM tthh.tb_personal_puestos $$)
+                    AS t (ppersonal_id integer, fk_personal_id integer, fk_puesto_id integer)
+                 ON t.ppersonal_id = n.ppersonal_id AND (t.fk_personal_id, t.fk_puesto_id) IS DISTINCT FROM (n.fk_personal_id, n.fk_puesto_id));
+
         INSERT INTO tthh.tb_conductores (
             conductor_id,
             conductor_registro,
@@ -4811,9 +4881,9 @@ SELECT DISTINCT ON (u.usuario_id)
        pu.puesto_nombre, pu.fk_direccion_id AS direccion_id, COALESCE(upper(pu.puesto_direccion) = 'SI', false) AS es_jefe
   FROM admin.tb_usuarios u
   LEFT JOIN resources.tb_personas pe ON pe.persona_id = u.fk_persona_id
-  LEFT JOIN tthh.tb_personal p ON p.fk_persona_id = u.fk_persona_id AND p.personal_estado = 'EN FUNCIONES'
-  LEFT JOIN tthh.tb_personal_puestos pp ON pp.fk_personal_id = p.personal_id AND pp.ppersonal_estado = 'EN FUNCIONES'
-  LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+  -- Puesto vigente (tthh.vw_personal_puestos_vigentes, sección 10.1): en funciones, sin salida y puesto activo
+  LEFT JOIN tthh.vw_personal_puestos_vigentes pp ON pp.persona_id = u.fk_persona_id
+  LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.puesto_id
  ORDER BY u.usuario_id, COALESCE(upper(pu.puesto_direccion) = 'SI', false) DESC, pp.ppersonal_id DESC NULLS LAST;
 
 -- Titular de cada unidad: el designado o el jefe en funciones con usuario activo

@@ -13,7 +13,7 @@ try {
     $exigirSustento = strtoupper((string) parametro($db, 'OPER_BLOQUEAR_SIN_SUSTENTO', 'NO')) === 'SI';
     $id = apiParamId();
     $filas = $id === null
-        ? operListar($db, "AND c.conductor_estado = 'ACTIVO' AND pp.ppersonal_estado = 'EN FUNCIONES'")
+        ? operListar($db, "AND c.conductor_estado = 'ACTIVO' AND pp.ppersonal_id IN (SELECT ppersonal_id FROM tthh.vw_personal_puestos_vigentes)")
         : operListar($db, 'AND c.conductor_id = :id', [':id' => $id]);
     $filas = array_map(function ($o) use ($dias, $bloquear, $exigirSustento) {
         $o = operCompletar($o, $dias, null, $exigirSustento);

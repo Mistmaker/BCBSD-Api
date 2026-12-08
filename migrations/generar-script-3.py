@@ -88,6 +88,8 @@ secciones = [
      leer('migrations/operaciones/01-partes-servicio.sql') + '\n' +
      leer('migrations/operaciones/02-partes-auxilio-incendio.sql') + '\n' +
      leer('migrations/operaciones/03-partes-formato-distributivo.sql')),
+    ("10.1 PERSONAL EN FUNCIONES (vistas únicas para los selects de personal)",
+     leer('migrations/tthh/01-personal-en-funciones.sql')),
     ("11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional",
      importacion_como_bloque(leer('migrations/base/03-importacion-sistema-anterior.sql'), leer('migrations/mantenimiento/03-importacion-db_cbsd.sql'))),
     ("12. REGISTRO INICIAL DE LA INSTITUCIÓN Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
