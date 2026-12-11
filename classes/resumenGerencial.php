@@ -100,7 +100,7 @@ function resumenGerencial(Database $db, string $mes, ?int $limite = 8): array
 
     // Operadores: licencias
     $licencias = ['VIGENTE' => 0, 'POR VENCER' => 0, 'VENCIDA' => 0];
-    foreach (operListar($db, "AND c.conductor_estado = 'ACTIVO' AND pp.ppersonal_estado = 'EN FUNCIONES'") as $o) {
+    foreach (operListar($db, "AND c.conductor_estado = 'ACTIVO' AND pp.ppersonal_id IN (SELECT ppersonal_id FROM tthh.vw_personal_puestos_vigentes)") as $o) {
         $licencias[operVigencia($o['conductor_licencia_validez'], $diasAviso)]++;
     }
 

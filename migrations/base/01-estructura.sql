@@ -159,6 +159,9 @@ CREATE TABLE IF NOT EXISTS tthh.tb_direcciones (
     direccion_baselegal text COLLATE pg_catalog."default",
     direccion_tipo text COLLATE pg_catalog."default" DEFAULT 'DIRECCION' :: text
 );
+-- Organigrama: unidad superior (como en el sistema anterior) y siglas para la numeración de documentos
+ALTER TABLE tthh.tb_direcciones ADD COLUMN IF NOT EXISTS fk_direccion_id integer REFERENCES tthh.tb_direcciones(direccion_id);
+ALTER TABLE tthh.tb_direcciones ADD COLUMN IF NOT EXISTS direccion_siglas text;
 
 CREATE TABLE IF NOT EXISTS administrativo.tb_vehiculos (
     vehiculo_id SERIAL NOT NULL PRIMARY KEY,

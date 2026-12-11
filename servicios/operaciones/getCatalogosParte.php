@@ -36,16 +36,13 @@ try {
         'vehiculos' => $lista("SELECT vehiculo_id, vehiculo_placa, vehiculo_sigla, vehiculo_tipo, fk_estacion_id
                                  FROM administrativo.tb_vehiculos WHERE COALESCE(vehiculo_estado, 'ACTIVO') NOT IN ('INACTIVO', 'BAJA', 'ELIMINADO')
                                 ORDER BY vehiculo_sigla, vehiculo_placa"),
-        // Personal vigente: con un puesto EN FUNCIONES (el que salió o terminó su puesto no aparece). Con su unidad y pelotón en el
+        // Personal vigente (tthh.vw_personal_puestos_vigentes: asignación y ficha EN FUNCIONES, puesto activo). Con su unidad y pelotón en el
         // distributivo activo de hoy, para proponer primero a quienes están en la estación del parte.
-        'personal' => $lista("SELECT * FROM (SELECT DISTINCT ON (p.personal_id) p.personal_id, pe.persona_doc_identidad, pe.persona_apellidos, pe.persona_nombres,
-                                     pu.puesto_nombre, pu.puesto_modalidad, concat(pe.persona_apellidos, ' ', pe.persona_nombres) AS nombre, p.fk_estacion_id,
+        'personal' => $lista("SELECT * FROM (SELECT DISTINCT ON (pp.persona_id) pp.personal_id, pp.persona_doc_identidad, pp.persona_apellidos, pp.persona_nombres,
+                                     pp.puesto_nombre, pp.puesto_modalidad, concat(pp.persona_apellidos, ' ', pp.persona_nombres) AS nombre, pp.fk_estacion_id,
                                      dist.estacion_id AS dist_estacion_id, dist.estacion_nombre AS dist_estacion, dist.peloton_id AS dist_peloton_id,
                                      dist.peloton_nombre AS dist_peloton
-                                FROM tthh.tb_personal p
-                                JOIN resources.tb_personas pe ON pe.persona_id = p.fk_persona_id
-                                JOIN tthh.tb_personal_puestos pp ON pp.fk_personal_id = p.personal_id AND pp.ppersonal_estado = 'EN FUNCIONES'
-                                LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+                                FROM tthh.vw_personal_puestos_vigentes pp
                                 LEFT JOIN LATERAL (
                                      SELECT e.estacion_id, e.estacion_nombre, pl.peloton_id, pl.peloton_nombre
                                        FROM operaciones.tb_tropas t
@@ -57,8 +54,7 @@ try {
                                        JOIN operaciones.tb_estaciones e ON e.estacion_id = pl.fk_estacion_id
                                       WHERE t.fk_personal_id = pp.ppersonal_id AND COALESCE(t.tropa_estado, 'ACTIVO') = 'ACTIVO'
                                       ORDER BY d.distributivo_periodo_inicio DESC LIMIT 1) dist ON true
-                               WHERE COALESCE(p.personal_estado, 'EN FUNCIONES') = 'EN FUNCIONES'
-                               ORDER BY p.personal_id, (pu.puesto_modalidad = 'OPERATIVO') DESC NULLS LAST, pp.ppersonal_id DESC) x ORDER BY nombre"),
+                               ORDER BY pp.persona_id, (pp.puesto_modalidad = 'OPERATIVO') DESC NULLS LAST, pp.ppersonal_id DESC) x ORDER BY nombre"),
         'tipos_auxilio' => $lista("SELECT tipo_auxilio_id, tipo_auxilio_clasificacion AS clasificacion, tipo_auxilio_subclasificacion AS subclasificacion,
                                           tipo_auxilio_uso_tipo AS uso_tipo FROM operaciones.tb_partes_catalogo_tipos_auxilio
                                     WHERE tipo_auxilio_estado = 'ACTIVO' ORDER BY tipo_auxilio_orden, tipo_auxilio_id"),

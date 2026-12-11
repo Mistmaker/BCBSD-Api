@@ -1035,15 +1035,12 @@ function parteGuardia(Database $db, int $estacionId, string $fecha, string $hora
         $desde = date('Y-m-d H:i', strtotime($inicio) + $turnos * $horas * 3600);
         $hasta = date('Y-m-d H:i', strtotime($desde) + $horas * 3600);
     }
-    $db->query("SELECT DISTINCT ON (pp.fk_personal_id) pp.fk_personal_id AS personal_id, concat(pe.persona_apellidos, ' ', pe.persona_nombres) AS nombre,
-                       pu.puesto_nombre, t.tropa_cargo
+    $db->query("SELECT DISTINCT ON (pp.personal_id) pp.personal_id, concat(pp.persona_apellidos, ' ', pp.persona_nombres) AS nombre,
+                       pp.puesto_nombre, t.tropa_cargo
                   FROM operaciones.tb_tropas t
-                  JOIN tthh.tb_personal_puestos pp ON pp.ppersonal_id = t.fk_personal_id AND pp.ppersonal_estado = 'EN FUNCIONES'
-                  JOIN tthh.tb_personal pr ON pr.personal_id = pp.fk_personal_id
-                  JOIN resources.tb_personas pe ON pe.persona_id = pr.fk_persona_id
-                  LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+                  JOIN tthh.vw_personal_puestos_vigentes pp ON pp.ppersonal_id = t.fk_personal_id
                  WHERE t.fk_dist_pelo_id = :dp AND COALESCE(t.tropa_estado, 'ACTIVO') = 'ACTIVO'
-                 ORDER BY pp.fk_personal_id, t.tropa_id");
+                 ORDER BY pp.personal_id, t.tropa_id");
     $db->bind(':dp', (int) $p['dist_pelo_id']);
     $personal = $db->resultset();
     usort($personal, fn($a, $b) => strcmp($a['nombre'], $b['nombre']));

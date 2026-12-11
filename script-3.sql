@@ -179,6 +179,9 @@ CREATE TABLE IF NOT EXISTS tthh.tb_direcciones (
     direccion_baselegal text COLLATE pg_catalog."default",
     direccion_tipo text COLLATE pg_catalog."default" DEFAULT 'DIRECCION' :: text
 );
+-- Organigrama: unidad superior (como en el sistema anterior) y siglas para la numeración de documentos
+ALTER TABLE tthh.tb_direcciones ADD COLUMN IF NOT EXISTS fk_direccion_id integer REFERENCES tthh.tb_direcciones(direccion_id);
+ALTER TABLE tthh.tb_direcciones ADD COLUMN IF NOT EXISTS direccion_siglas text;
 
 CREATE TABLE IF NOT EXISTS administrativo.tb_vehiculos (
     vehiculo_id SERIAL NOT NULL PRIMARY KEY,
@@ -2591,7 +2594,7 @@ COMMENT ON COLUMN admin.tb_usuarios.usuario_pass IS 'password_hash() de PHP; las
 
 
 -- ======================================================================================================
--- 8. PETICIÓN DE MATERIALES Y RESUMEN GERENCIAL (servicios generales)
+-- 8. PETICIÓN DE MATERIALES, RESUMEN GERENCIAL Y ÓRDENES DE TRABAJO (servicios generales)
 -- ======================================================================================================
 -- =============================================================================
 -- PETICIÓN DE MATERIALES (Servicios generales) - re-ejecutable
@@ -2702,6 +2705,96 @@ SELECT DISTINCT u.usuario_id, d.rol_id
    AND NOT EXISTS (SELECT 1 FROM admin.tb_usuario_rol x WHERE x.fk_usuario_id = u.usuario_id AND x.fk_rol_id = d.rol_id);
 INSERT INTO admin.tb_perfil_rol (fk_perfil_id, fk_rol_id)
 SELECT pf.perfil_id, r.rol_id FROM admin.tb_perfiles pf JOIN admin.tb_roles r ON r.rol_codigo = 'ADM_DASHBOARD'
+ WHERE admin.fn_perfil_es_administrador(pf.perfil_id)
+ON CONFLICT DO NOTHING;
+
+-- =============================================================================
+-- ÓRDENES DE TRABAJO (Servicios generales) - re-ejecutable, no borra datos
+-- Autorizan un trabajo externo sobre una unidad, normalmente el lavado (LAVADA COMPLETA) en una lavadora (destino).
+-- Se emiten varias a la vez: una orden por cada unidad seleccionada, con números consecutivos.
+-- Código {SIGLAS}{AA}ODT{NNNNN} (p. ej. CBSD26ODT00341); la secuencia reinicia cada año.
+-- Misma estructura que logistica.tb_ordenestrabajo del sistema anterior (la importación la copia con su número), salvo:
+--   fk_unidad_id (logistica.tb_unidades) -> fk_vehiculo_id; fk_estacion_id -> orden_estacion (nombre a la fecha de emisión).
+-- Formato impreso: reportes/formatos/servicios-generales/orden_trabajo.html (dos copias por hoja, como el anterior).
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS logistica.tb_ordenestrabajo (
+    orden_id SERIAL NOT NULL PRIMARY KEY,
+    orden_registro timestamp without time zone DEFAULT ('now'::text)::timestamp(0) with time zone,
+    orden_estado text NOT NULL DEFAULT 'EMITIDA',             -- EMITIDA | ANULADA
+    fk_usuario_id integer NOT NULL REFERENCES admin.tb_usuarios(usuario_id),
+    fk_vehiculo_id integer NOT NULL REFERENCES administrativo.tb_vehiculos(vehiculo_id),
+    orden_estacion text,                                       -- estación o área de la unidad al emitir
+    operador_id integer REFERENCES tthh.tb_conductores(conductor_id),   -- opcional; si falta se llena a mano en el impreso
+    director_administrativo integer REFERENCES tthh.tb_personal_puestos(ppersonal_id),  -- RECIBIDO POR
+    director_cargo text,
+    tecnico_servicios integer NOT NULL REFERENCES tthh.tb_personal_puestos(ppersonal_id),  -- EMITIDO POR (responsable)
+    tecnico_puesto text,
+    orden_codigo text NOT NULL UNIQUE,
+    orden_serie integer NOT NULL DEFAULT 0,                    -- "ÓRDENES DE TRABAJO NO. 340"
+    orden_anio integer NOT NULL,
+    orden_lote text,                                           -- órdenes emitidas juntas (se imprimen de una vez)
+    orden_tipo text NOT NULL,                                  -- LAVADA COMPLETA... (parámetro ODT_TIPOS_TRABAJO)
+    orden_destino text NOT NULL,                               -- lavadora o taller
+    orden_fecha_emision timestamp without time zone NOT NULL DEFAULT ('now'::text)::timestamp(0) with time zone,
+    orden_fecha_validez date NOT NULL,                         -- VÁLIDO HASTA
+    orden_fecha_utilizacion date,                              -- F. DE INGRESO A LAVADORA
+    orden_observaciones text,
+    orden_motivo_anulacion text,
+    orden_fecha_anulacion timestamp without time zone,
+    fk_usuario_anula integer REFERENCES admin.tb_usuarios(usuario_id)
+);
+CREATE INDEX IF NOT EXISTS ix_ordenestrabajo_anio_serie ON logistica.tb_ordenestrabajo (orden_anio, orden_serie);
+CREATE INDEX IF NOT EXISTS ix_ordenestrabajo_vehiculo ON logistica.tb_ordenestrabajo (fk_vehiculo_id, orden_fecha_emision DESC);
+CREATE INDEX IF NOT EXISTS ix_ordenestrabajo_lote ON logistica.tb_ordenestrabajo (orden_lote);
+COMMENT ON TABLE logistica.tb_ordenestrabajo IS 'Órdenes de trabajo (lavado de vehículos y trabajos externos): una por unidad';
+
+-- Parámetros
+INSERT INTO admin.tb_params (param_key, param_value, param_type, param_name, param_modulo) VALUES
+    ('ODT_TIPOS_TRABAJO', 'LAVADA COMPLETA|LAVADA SENCILLA|LAVADA DE MOTOR|LAVADA DE CHASIS|ENGRASADO|PULVERIZADO',
+     'LISTA', 'Órdenes de trabajo: tipos de trabajo que se pueden elegir', 'SERVICIOS GENERALES'),
+    ('ODT_CARGOS_RESPONSABLE', 'PROFESIONAL TÉCNICO EN SERVICIOS GENERALES|ANALISTA DE MANTENIMIENTO VEHICULAR', 'LISTA',
+     'Órdenes de trabajo: cargos sugeridos para el responsable (además del puesto que tiene en Talento Humano)', 'SERVICIOS GENERALES'),
+    ('ODT_DIRECTOR_CARGO_COMPLEMENTO', 'ADMINISTRADOR DE LA ORDEN DE COMPRA', 'TEXTO',
+     'Órdenes de trabajo: texto que se agrega al cargo de quien recibe (director administrativo) en el impreso; vacío = solo su puesto',
+     'SERVICIOS GENERALES'),
+    ('ODT_VALIDEZ_DIAS', '0', 'NUMERO',
+     'Órdenes de trabajo: días de validez por defecto desde la emisión (0 = hasta el fin del mes de emisión)', 'SERVICIOS GENERALES'),
+    ('ODT_CONTINUAR_NUMERACION', '', 'TEXTO',
+     'Órdenes de trabajo: solo si NO se importaron las del sistema anterior: último número emitido allá, como AAAA:NÚMERO (p. ej. 2026:340); vacío = sigue lo registrado',
+     'SERVICIOS GENERALES')
+ON CONFLICT (param_key) DO NOTHING;
+
+-- Menú y privilegios: Dir. Administrativa > Servicios generales (03-menu.sql los ubica en Gestión)
+ALTER TABLE admin.tb_roles ADD COLUMN IF NOT EXISTS rol_codigo text;
+INSERT INTO admin.tb_submodulos (fk_modulo_id, submodulo_nombre)
+SELECT m.modulo_id, 'Servicios generales' FROM admin.tb_modulos m
+ WHERE m.modulo_nombre = 'Dir. Administrativa'
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_submodulos x WHERE x.fk_modulo_id = m.modulo_id AND x.submodulo_nombre = 'Servicios generales');
+
+INSERT INTO admin.tb_roles (rol_nombre, rol_descripcion, fk_submodulo_id, rol_path, rol_codigo)
+SELECT v.nombre, v.descripcion, s.submodulo_id, v.ruta, v.codigo
+  FROM (VALUES
+        ('Órdenes de trabajo', 'Acceso a las órdenes de trabajo (lavado de vehículos) y su impresión', '/admin/ordenes-trabajo', 'ADM_ORDENES_TRABAJO'),
+        ('Registrar órdenes de trabajo', 'Emitir, editar y anular órdenes de trabajo', NULL, 'ADM_ORDEN_TRABAJO_GESTIONAR')
+       ) AS v(nombre, descripcion, ruta, codigo)
+  JOIN admin.tb_modulos m ON m.modulo_nombre = 'Dir. Administrativa'
+  JOIN admin.tb_submodulos s ON s.fk_modulo_id = m.modulo_id AND s.submodulo_nombre = 'Servicios generales'
+ WHERE NOT EXISTS (SELECT 1 FROM admin.tb_roles r WHERE r.rol_codigo = v.codigo)
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_roles r WHERE v.ruta IS NOT NULL AND r.rol_path = v.ruta);
+
+-- Asignación inicial: administradores (parámetro SIS_ADMINISTRADORES) y quienes ya emiten órdenes de movilización
+INSERT INTO admin.tb_usuario_rol (fk_usuario_id, fk_rol_id)
+SELECT DISTINCT u.usuario_id, p.rol_id
+  FROM admin.tb_usuarios u
+  JOIN admin.tb_roles p ON p.rol_codigo IN ('ADM_ORDENES_TRABAJO', 'ADM_ORDEN_TRABAJO_GESTIONAR')
+ WHERE (admin.fn_es_administrador(u.usuario_id)
+        OR EXISTS (SELECT 1 FROM admin.tb_usuario_rol ur JOIN admin.tb_roles r ON r.rol_id = ur.fk_rol_id
+                    WHERE ur.fk_usuario_id = u.usuario_id AND r.rol_codigo = 'ADM_MOVILIZACION_CREAR'))
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_usuario_rol x WHERE x.fk_usuario_id = u.usuario_id AND x.fk_rol_id = p.rol_id);
+-- y el perfil de administrador
+INSERT INTO admin.tb_perfil_rol (fk_perfil_id, fk_rol_id)
+SELECT pf.perfil_id, r.rol_id FROM admin.tb_perfiles pf JOIN admin.tb_roles r ON r.rol_codigo IN ('ADM_ORDENES_TRABAJO', 'ADM_ORDEN_TRABAJO_GESTIONAR')
  WHERE admin.fn_perfil_es_administrador(pf.perfil_id)
 ON CONFLICT DO NOTHING;
 
@@ -3257,6 +3350,42 @@ SELECT 'OPE_PARTE_LUGARES_INICIO',
 
 
 -- ======================================================================================================
+-- 10.1 PERSONAL EN FUNCIONES (vistas únicas para los selects de personal)
+-- ======================================================================================================
+-- Personal EN FUNCIONES: una sola definición para todos los selects de personal (partes, órdenes de movilización,
+-- mantenimiento, abastecimiento, APH, distributivos, petición de materiales...).
+-- Re-ejecutable (CREATE OR REPLACE VIEW). No cambia datos.
+--
+-- Un puesto asignado está vigente cuando:
+--   * la asignación (tb_personal_puestos.ppersonal_estado) está EN FUNCIONES,
+--   * la ficha del funcionario (tb_personal.personal_estado) está EN FUNCIONES (vacía se toma como EN FUNCIONES),
+--   La fecha de salida NO se usa: en el sistema anterior es la del fin del contrato y el funcionario sigue trabajando al
+--   renovarlo; quien sale de verdad deja de estar EN FUNCIONES. (Pendiente: historial de contratos y cambios de puesto.)
+--   * el puesto no está INACTIVO ni ELIMINADO.
+-- tthh.vw_personal_simple se mantiene SIN filtro: sirve para mostrar el nombre de quien firmó documentos antiguos.
+
+CREATE OR REPLACE VIEW tthh.vw_personal_puestos_vigentes AS
+SELECT pp.ppersonal_id, p.personal_id, pe.persona_id, pe.persona_doc_identidad, pe.persona_apellidos, pe.persona_nombres,
+       pu.puesto_id, pu.puesto_nombre, pu.puesto_modalidad, p.fk_estacion_id, pp.personal_fecha_ingreso,
+       concat(pe.persona_apellidos, ' ', pe.persona_nombres, ' ', pu.puesto_nombre) AS nombre_completo
+  FROM tthh.tb_personal_puestos pp
+  JOIN tthh.tb_personal p ON p.personal_id = pp.fk_personal_id
+  JOIN resources.tb_personas pe ON pe.persona_id = p.fk_persona_id
+  JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+ WHERE upper(trim(pp.ppersonal_estado)) = 'EN FUNCIONES'
+   AND upper(trim(COALESCE(p.personal_estado, 'EN FUNCIONES'))) = 'EN FUNCIONES'
+   AND upper(trim(COALESCE(pu.puesto_estado, 'ACTIVO'))) NOT IN ('INACTIVO', 'ELIMINADO');
+
+-- Una fila por persona (si quedó con dos fichas o dos puestos vigentes, el ingreso más reciente; a igual fecha, el último registro)
+CREATE OR REPLACE VIEW tthh.vw_personal_en_funciones AS
+SELECT * FROM (
+    SELECT DISTINCT ON (v.persona_id) v.*
+      FROM tthh.vw_personal_puestos_vigentes v
+     ORDER BY v.persona_id, v.personal_fecha_ingreso DESC NULLS LAST, v.ppersonal_id DESC
+) x;
+
+
+-- ======================================================================================================
 -- 11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional
 -- ======================================================================================================
 CREATE EXTENSION IF NOT EXISTS dblink;
@@ -3705,6 +3834,12 @@ BEGIN
 
         PERFORM setval(pg_get_serial_sequence('tthh.tb_direcciones', 'direccion_id'), (SELECT MAX(direccion_id) FROM tthh.tb_direcciones));
 
+        UPDATE tthh.tb_direcciones d SET fk_direccion_id = t.padre
+          FROM dblink('legacy', $$ SELECT direccion_id, fk_direccion_id FROM tthh.tb_direcciones WHERE fk_direccion_id IS NOT NULL $$)
+               AS t (direccion_id integer, padre integer)
+         WHERE d.direccion_id = t.direccion_id AND d.fk_direccion_id IS NULL AND t.padre <> t.direccion_id
+           AND EXISTS (SELECT 1 FROM tthh.tb_direcciones x WHERE x.direccion_id = t.padre);
+
         INSERT INTO administrativo.tb_vehiculos (
             vehiculo_id,
             fk_usuario_id,
@@ -4061,6 +4196,40 @@ BEGIN
 
         PERFORM setval(pg_get_serial_sequence('tthh.tb_personal_puestos', 'ppersonal_id'), (SELECT MAX(ppersonal_id) FROM tthh.tb_personal_puestos));
 
+        UPDATE tthh.tb_personal n
+           SET personal_estado = t.personal_estado
+          FROM dblink('legacy', $$ SELECT personal_id, fk_persona_id, personal_estado FROM tthh.tb_personal $$)
+               AS t (personal_id integer, fk_persona_id integer, personal_estado text)
+         WHERE n.personal_id = t.personal_id AND n.fk_persona_id = t.fk_persona_id
+           AND n.personal_estado IS DISTINCT FROM t.personal_estado;
+
+        UPDATE tthh.tb_puestos n
+           SET puesto_estado = t.puesto_estado
+          FROM dblink('legacy', $$ SELECT puesto_id, puesto_nombre, puesto_estado FROM tthh.tb_puestos $$)
+               AS t (puesto_id integer, puesto_nombre text, puesto_estado text)
+         WHERE n.puesto_id = t.puesto_id AND upper(trim(n.puesto_nombre)) = upper(trim(t.puesto_nombre))
+           AND n.puesto_estado IS DISTINCT FROM t.puesto_estado;
+
+        UPDATE tthh.tb_personal_puestos n
+           SET ppersonal_estado = t.ppersonal_estado, personal_fecha_salida = t.personal_fecha_salida,
+               personal_motivo_salida = t.personal_motivo_salida
+          FROM dblink('legacy', $$ SELECT ppersonal_id, fk_personal_id, fk_puesto_id, ppersonal_estado, personal_fecha_salida, personal_motivo_salida
+                                     FROM tthh.tb_personal_puestos $$)
+               AS t (ppersonal_id integer, fk_personal_id integer, fk_puesto_id integer, ppersonal_estado text, personal_fecha_salida date,
+                     personal_motivo_salida text)
+         WHERE n.ppersonal_id = t.ppersonal_id AND n.fk_personal_id = t.fk_personal_id AND n.fk_puesto_id = t.fk_puesto_id
+           AND (n.ppersonal_estado, n.personal_fecha_salida, n.personal_motivo_salida)
+               IS DISTINCT FROM (t.ppersonal_estado, t.personal_fecha_salida, t.personal_motivo_salida);
+
+        RAISE NOTICE 'Personal: fichas con el mismo id y otra persona que en db_cbsd: %; asignaciones de puesto con el mismo id y otro funcionario o puesto: %.',
+            (SELECT count(*) FROM tthh.tb_personal n
+               JOIN dblink('legacy', $$ SELECT personal_id, fk_persona_id FROM tthh.tb_personal $$) AS t (personal_id integer, fk_persona_id integer)
+                 ON t.personal_id = n.personal_id AND t.fk_persona_id IS DISTINCT FROM n.fk_persona_id),
+            (SELECT count(*) FROM tthh.tb_personal_puestos n
+               JOIN dblink('legacy', $$ SELECT ppersonal_id, fk_personal_id, fk_puesto_id FROM tthh.tb_personal_puestos $$)
+                    AS t (ppersonal_id integer, fk_personal_id integer, fk_puesto_id integer)
+                 ON t.ppersonal_id = n.ppersonal_id AND (t.fk_personal_id, t.fk_puesto_id) IS DISTINCT FROM (n.fk_personal_id, n.fk_puesto_id));
+
         INSERT INTO tthh.tb_conductores (
             conductor_id,
             conductor_registro,
@@ -4329,6 +4498,42 @@ BEGIN
             pg_get_serial_sequence('resources.cie', 'cie_id'),
             (SELECT MAX(cie_id) FROM resources.cie)
         );
+
+        INSERT INTO logistica.tb_ordenestrabajo (
+            orden_id, orden_registro, orden_estado, fk_usuario_id, fk_vehiculo_id, orden_estacion, operador_id, director_administrativo,
+            tecnico_servicios, tecnico_puesto, orden_codigo, orden_serie, orden_anio, orden_tipo, orden_destino, orden_fecha_emision,
+            orden_fecha_validez, orden_fecha_utilizacion, orden_observaciones
+        )
+        SELECT t.orden_id, t.orden_registro, t.orden_estado, t.fk_usuario_id, t.fk_vehiculo_id, t.orden_estacion,
+               CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_conductores c WHERE c.conductor_id = t.operador_id) THEN t.operador_id END,
+               CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.director_administrativo) THEN t.director_administrativo END,
+               t.tecnico_servicios, t.tecnico_puesto, t.orden_codigo, t.orden_serie, t.orden_anio, t.orden_tipo, t.orden_destino, t.orden_fecha_emision,
+               t.orden_fecha_validez, t.orden_fecha_utilizacion, t.orden_observaciones
+        FROM dblink('legacy', $$
+            SELECT o.orden_id, o.orden_registro,
+                   CASE WHEN upper(COALESCE(o.orden_estado, '')) LIKE '%ANUL%' THEN 'ANULADA' ELSE 'EMITIDA' END,
+                   o.fk_usuario_id, u.fk_vehiculo_id,
+                   -- el nombre de la estación sin depender de las columnas exactas de la tabla anterior
+                   NULLIF(trim(to_jsonb(e) ->> 'estacion_nombre'), ''),
+                   o.operador_id, o.director_administrativo, o.tecnico_servicios, o.tecnico_puesto, o.orden_codigo, COALESCE(o.orden_serie, 0),
+                   date_part('year', COALESCE(o.orden_fecha_emision, o.orden_registro))::int,
+                   COALESCE(NULLIF(trim(o.orden_tipo), ''), 'LAVADA COMPLETA'), o.orden_destino, COALESCE(o.orden_fecha_emision, o.orden_registro),
+                   COALESCE(o.orden_fecha_validez, COALESCE(o.orden_fecha_emision, o.orden_registro)::date), o.orden_fecha_utilizacion, o.orden_observaciones
+              FROM logistica.tb_ordenestrabajo o
+              JOIN logistica.tb_unidades u ON u.unidad_id = o.fk_unidad_id
+              LEFT JOIN tthh.tb_estaciones e ON e.estacion_id = o.fk_estacion_id
+        $$) AS t (
+            orden_id integer, orden_registro timestamp, orden_estado text, fk_usuario_id integer, fk_vehiculo_id integer, orden_estacion text,
+            operador_id integer, director_administrativo integer, tecnico_servicios integer, tecnico_puesto text, orden_codigo text, orden_serie integer,
+            orden_anio integer, orden_tipo text, orden_destino text, orden_fecha_emision timestamp, orden_fecha_validez date, orden_fecha_utilizacion date,
+            orden_observaciones text
+        )
+        WHERE EXISTS (SELECT 1 FROM administrativo.tb_vehiculos v WHERE v.vehiculo_id = t.fk_vehiculo_id)
+          AND EXISTS (SELECT 1 FROM admin.tb_usuarios x WHERE x.usuario_id = t.fk_usuario_id)
+          AND EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.tecnico_servicios)
+        ON CONFLICT DO NOTHING;
+
+        PERFORM setval(pg_get_serial_sequence('logistica.tb_ordenestrabajo', 'orden_id'), (SELECT MAX(orden_id) FROM logistica.tb_ordenestrabajo));
 
         -- Mantenimiento vehicular
 
@@ -4764,6 +4969,232 @@ SELECT (SELECT persona_id FROM resources.tb_personas WHERE persona_doc_identidad
 
 
 -- ======================================================================================================
+-- 12.1 GESTIÓN DOCUMENTAL (fase 1): organigrama, tipos y numeración, documentos, recorrido, ventanilla, parámetros y privilegios
+-- ======================================================================================================
+-- =============================================================================
+-- GESTIÓN DOCUMENTAL - FASE 1a - re-ejecutable, no borra datos
+-- 1. Organigrama: jerarquía de unidades (dirección > subdirección / unidad / grupo) y siglas para la numeración.
+-- 2. Tipos de documento con sufijo y numeración por unidad, tipo y año:
+--      {SIGLAS}-{UNIDAD}-{AAAA}-{NNN}-{SUFIJO}            (memorando, oficio, informe, circulares)
+--      {SIGLAS}-{UNIDAD}-{INICIALES}-{AAAA}-{NNN}-{SUFIJO} (resolución RA y orden general OG: iniciales de quien firma)
+--    El número se asigna al emitir (no al guardar el borrador): no quedan números saltados.
+-- 3. Documentos, destinatarios (por cargo: titular de la unidad) y recorrido (hoja de ruta y bandejas).
+-- 4. Ventanilla: registro de la correspondencia que ingresa (Reglamento de Archivo, art. 26) con su escaneado.
+-- 5. Parámetros y privilegios (módulo Gestión documental).
+-- =============================================================================
+
+CREATE SCHEMA IF NOT EXISTS documental;
+
+-- 1. ORGANIGRAMA -----------------------------------------------------------------
+-- Columnas fk_direccion_id (unidad superior) y direccion_siglas: migrations/base/01-estructura.sql (la importación las usa)
+COMMENT ON COLUMN tthh.tb_direcciones.fk_direccion_id IS 'Unidad superior en el organigrama (NULL: depende de la máxima autoridad)';
+COMMENT ON COLUMN tthh.tb_direcciones.direccion_siglas IS 'Siglas de la unidad en la numeración de documentos (JB, DA, DJ, DPCE...)';
+-- Siglas por defecto: el código de la unidad cuando ya tiene forma de siglas (no se pisa lo escrito)
+UPDATE tthh.tb_direcciones SET direccion_siglas = upper(trim(direccion_codigo))
+ WHERE direccion_siglas IS NULL AND upper(trim(direccion_codigo)) ~ '^[A-Z][A-Z0-9]{0,9}$';
+
+-- Titular designado (encargo o subrogación). Si está vacío, el titular es quien está EN FUNCIONES en el puesto de
+-- dirección (tthh.tb_puestos.puesto_direccion = 'SI') de la unidad.
+ALTER TABLE tthh.tb_direcciones ADD COLUMN IF NOT EXISTS fk_usuario_titular integer REFERENCES admin.tb_usuarios(usuario_id);
+COMMENT ON COLUMN tthh.tb_direcciones.fk_usuario_titular IS 'Gestión documental: usuario que recibe y firma por la unidad (encargo); NULL = jefe en funciones';
+
+-- Usuario -> persona, puesto EN FUNCIONES y unidad (si tiene varios puestos, prima el de dirección y el más reciente)
+CREATE OR REPLACE VIEW documental.vw_usuarios AS
+SELECT DISTINCT ON (u.usuario_id)
+       u.usuario_id, u.usuario_login, COALESCE(u.usuario_estado, 'ACTIVO') AS usuario_estado,
+       pe.persona_nombres, pe.persona_apellidos,
+       COALESCE(NULLIF(trim(concat_ws(' ', pe.persona_nombres, pe.persona_apellidos)), ''), u.usuario_login) AS usuario_nombre,
+       pu.puesto_nombre, pu.fk_direccion_id AS direccion_id, COALESCE(upper(pu.puesto_direccion) = 'SI', false) AS es_jefe
+  FROM admin.tb_usuarios u
+  LEFT JOIN resources.tb_personas pe ON pe.persona_id = u.fk_persona_id
+  -- Puesto vigente (tthh.vw_personal_puestos_vigentes, sección 10.1): en funciones y puesto activo
+  LEFT JOIN tthh.vw_personal_puestos_vigentes pp ON pp.persona_id = u.fk_persona_id
+  LEFT JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.puesto_id
+ ORDER BY u.usuario_id, COALESCE(upper(pu.puesto_direccion) = 'SI', false) DESC, pp.ppersonal_id DESC NULLS LAST;
+
+-- Titular de cada unidad: el designado o el jefe en funciones con usuario activo
+CREATE OR REPLACE VIEW documental.vw_titulares AS
+SELECT d.direccion_id,
+       COALESCE(d.fk_usuario_titular,
+                (SELECT v.usuario_id FROM documental.vw_usuarios v
+                  WHERE v.direccion_id = d.direccion_id AND v.es_jefe AND v.usuario_estado = 'ACTIVO'
+                  ORDER BY v.usuario_id DESC LIMIT 1)) AS usuario_id,
+       d.fk_usuario_titular IS NOT NULL AS designado
+  FROM tthh.tb_direcciones d;
+
+-- 2. TIPOS DE DOCUMENTO Y NUMERACIÓN ------------------------------------------------
+CREATE TABLE IF NOT EXISTS documental.tb_tipos (
+    tipo_id serial PRIMARY KEY,
+    tipo_nombre text NOT NULL UNIQUE,
+    tipo_sufijo text NOT NULL UNIQUE,
+    tipo_iniciales_firmante boolean NOT NULL DEFAULT false,
+    tipo_externo boolean NOT NULL DEFAULT false,
+    tipo_orden integer NOT NULL DEFAULT 100,
+    tipo_estado text NOT NULL DEFAULT 'ACTIVO' CHECK (tipo_estado IN ('ACTIVO', 'INACTIVO'))
+);
+COMMENT ON TABLE documental.tb_tipos IS 'Tipos de documento: sufijo del número; iniciales del firmante (RA, OG); externo = se dirige fuera de la institución';
+
+INSERT INTO documental.tb_tipos (tipo_nombre, tipo_sufijo, tipo_iniciales_firmante, tipo_externo, tipo_orden)
+SELECT v.nombre, v.sufijo, v.iniciales, v.externo, v.orden
+  FROM (VALUES ('Memorando', 'M', false, false, 10), ('Memorando circular', 'MC', false, false, 20),
+               ('Oficio', 'O', false, true, 30), ('Oficio circular', 'OC', false, true, 40),
+               ('Informe', 'I', false, false, 50),
+               ('Resolución administrativa', 'RA', true, false, 60), ('Orden general', 'OG', true, false, 70)) AS v(nombre, sufijo, iniciales, externo, orden)
+ WHERE NOT EXISTS (SELECT 1 FROM documental.tb_tipos t WHERE t.tipo_sufijo = v.sufijo OR t.tipo_nombre = v.nombre);
+
+-- Último número usado por unidad, tipo y año. La institución puede fijar el punto de partida (p. ej. memo 4800 de 2026).
+CREATE TABLE IF NOT EXISTS documental.tb_secuencias (
+    fk_direccion_id integer NOT NULL REFERENCES tthh.tb_direcciones(direccion_id),
+    fk_tipo_id integer NOT NULL REFERENCES documental.tb_tipos(tipo_id),
+    secuencia_anio integer NOT NULL,
+    secuencia_ultimo integer NOT NULL DEFAULT 0 CHECK (secuencia_ultimo >= 0),
+    PRIMARY KEY (fk_direccion_id, fk_tipo_id, secuencia_anio)
+);
+
+-- Número de registro de ventanilla por año ({SIGLAS}-RE-2026-001)
+CREATE TABLE IF NOT EXISTS documental.tb_secuencias_registro (
+    registro_anio integer PRIMARY KEY,
+    registro_ultimo integer NOT NULL DEFAULT 0 CHECK (registro_ultimo >= 0)
+);
+
+-- 3. DOCUMENTOS ----------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS documental.tb_documentos (
+    documento_id serial PRIMARY KEY,
+    documento_registro timestamp without time zone NOT NULL DEFAULT now(),
+    documento_actualizado timestamp without time zone,
+    documento_origen text NOT NULL DEFAULT 'INTERNO' CHECK (documento_origen IN ('INTERNO', 'EXTERNO')),
+    documento_estado text NOT NULL DEFAULT 'BORRADOR'
+        CHECK (documento_estado IN ('BORRADOR', 'EN_REVISION', 'POR_FIRMAR', 'EMITIDO', 'RECIBIDO', 'ANULADO')),
+    fk_tipo_id integer REFERENCES documental.tb_tipos(tipo_id),
+    fk_direccion_id integer REFERENCES tthh.tb_direcciones(direccion_id),
+    documento_numero text UNIQUE,
+    documento_anio integer,
+    documento_serie integer,
+    documento_fecha date,
+    documento_asunto text NOT NULL,
+    documento_contenido text,
+    fk_usuario_crea integer NOT NULL REFERENCES admin.tb_usuarios(usuario_id),
+    fk_usuario_firmante integer REFERENCES admin.tb_usuarios(usuario_id),
+    documento_firmante_nombre text,
+    documento_firmante_cargo text,
+    documento_firmante_iniciales text,
+    fk_documento_respuesta_id integer REFERENCES documental.tb_documentos(documento_id),
+    documento_archivo text,
+    documento_anexos text,
+    documento_fojas integer CHECK (documento_fojas IS NULL OR documento_fojas >= 0),
+    -- Ventanilla (art. 26.4): datos de quien remite un documento externo
+    documento_remitente text,
+    documento_remitente_cargo text,
+    documento_remitente_entidad text,
+    documento_numero_externo text,
+    documento_fecha_recepcion timestamp without time zone,
+    documento_remitente_direccion text,
+    documento_remitente_correo text,
+    documento_reservado boolean NOT NULL DEFAULT false,
+    documento_registro_numero text UNIQUE,
+    documento_anulado_motivo text
+);
+CREATE INDEX IF NOT EXISTS ix_documentos_estado ON documental.tb_documentos (documento_estado, documento_registro DESC);
+CREATE INDEX IF NOT EXISTS ix_documentos_crea ON documental.tb_documentos (fk_usuario_crea);
+CREATE INDEX IF NOT EXISTS ix_documentos_firmante ON documental.tb_documentos (fk_usuario_firmante);
+COMMENT ON COLUMN documental.tb_documentos.documento_reservado IS
+    'Correspondencia "personal", "confidencial" o "reservado" (art. 26.3): se registra sin abrir y va directo al destinatario';
+
+CREATE TABLE IF NOT EXISTS documental.tb_destinatarios (
+    destinatario_id serial PRIMARY KEY,
+    fk_documento_id integer NOT NULL REFERENCES documental.tb_documentos(documento_id) ON DELETE CASCADE,
+    destinatario_tipo text NOT NULL DEFAULT 'PARA' CHECK (destinatario_tipo IN ('PARA', 'COPIA')),
+    fk_direccion_id integer REFERENCES tthh.tb_direcciones(direccion_id),
+    fk_usuario_id integer REFERENCES admin.tb_usuarios(usuario_id),
+    destinatario_nombre text,
+    destinatario_cargo text,
+    destinatario_entidad text,
+    destinatario_orden integer NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ix_destinatarios_documento ON documental.tb_destinatarios (fk_documento_id);
+
+-- Recorrido del documento (hoja de ruta). Las filas con fk_usuario_destino y estado PENDIENTE son la bandeja de entrada.
+CREATE TABLE IF NOT EXISTS documental.tb_recorrido (
+    recorrido_id serial PRIMARY KEY,
+    fk_documento_id integer NOT NULL REFERENCES documental.tb_documentos(documento_id) ON DELETE CASCADE,
+    recorrido_fecha timestamp without time zone NOT NULL DEFAULT now(),
+    recorrido_accion text NOT NULL CHECK (recorrido_accion IN ('CREADO', 'REVISION', 'DEVUELTO', 'APROBADO', 'EMITIDO', 'RECIBIDO',
+                                                               'ENVIADO', 'COPIA', 'REASIGNADO', 'INFORMADO', 'RESPONDIDO',
+                                                               'ARCHIVADO', 'ANULADO', 'COMENTARIO')),
+    fk_usuario_origen integer REFERENCES admin.tb_usuarios(usuario_id),
+    fk_usuario_destino integer REFERENCES admin.tb_usuarios(usuario_id),
+    fk_direccion_destino integer REFERENCES tthh.tb_direcciones(direccion_id),
+    recorrido_comentario text,
+    recorrido_estado text NOT NULL DEFAULT 'INFORMATIVO' CHECK (recorrido_estado IN ('PENDIENTE', 'ATENDIDO', 'ARCHIVADO', 'INFORMATIVO')),
+    recorrido_leido timestamp without time zone,
+    recorrido_atendido timestamp without time zone
+);
+CREATE INDEX IF NOT EXISTS ix_recorrido_bandeja ON documental.tb_recorrido (fk_usuario_destino, recorrido_estado, recorrido_fecha DESC);
+CREATE INDEX IF NOT EXISTS ix_recorrido_documento ON documental.tb_recorrido (fk_documento_id, recorrido_fecha);
+
+-- 4. PARÁMETROS ------------------------------------------------------------------------
+INSERT INTO admin.tb_params (param_key, param_value, param_type, param_name, param_modulo)
+SELECT v.k, v.v, v.t, v.n, 'GESTIÓN DOCUMENTAL'
+  FROM (VALUES
+        ('DOC_SIGLAS_INSTITUCION', COALESCE((SELECT NULLIF(trim(sistema_siglas), '') FROM admin.tb_sistema ORDER BY 1 LIMIT 1), 'CB'), 'TEXTO',
+         'Gestión documental: siglas de la institución al inicio del número (BCBSD-DA-2026-001-M)'),
+        ('DOC_NUMERO_DIGITOS', '3', 'NUMERO', 'Gestión documental: dígitos mínimos del número (001); al pasar de 999 sigue 1000'),
+        ('DOC_UNIDAD_VENTANILLA', 'JB', 'TEXTO',
+         'Gestión documental: siglas de la unidad que recibe y reasigna la correspondencia de ventanilla (Jefatura, art. 26.5)'),
+        ('DOC_SIGLAS_REGISTRO', 'RE', 'TEXTO', 'Gestión documental: siglas del número de registro de ventanilla (BCBSD-RE-2026-001)'),
+        ('DOC_ESCANEO_MAX_MB', '20', 'NUMERO', 'Gestión documental: tamaño máximo del escaneado de ventanilla (MB)')
+       ) AS v(k, v, t, n)
+ON CONFLICT (param_key) DO NOTHING;
+
+-- 5. MÓDULO, MENÚ Y PRIVILEGIOS ---------------------------------------------------------
+ALTER TABLE admin.tb_roles ADD COLUMN IF NOT EXISTS rol_codigo text;
+INSERT INTO admin.tb_modulos (modulo_nombre)
+SELECT 'Gestión documental' WHERE NOT EXISTS (SELECT 1 FROM admin.tb_modulos WHERE modulo_nombre = 'Gestión documental');
+
+INSERT INTO admin.tb_submodulos (fk_modulo_id, submodulo_nombre, submodulo_descripcion)
+SELECT m.modulo_id, v.nombre, v.descripcion
+  FROM (VALUES ('Panel', 'Bandejas de documentos'),
+               ('Documentos', 'Redacción y ventanilla'),
+               ('Parámetros', 'Tipos de documento, numeración y organigrama')) AS v(nombre, descripcion)
+  JOIN admin.tb_modulos m ON m.modulo_nombre = 'Gestión documental'
+ WHERE NOT EXISTS (SELECT 1 FROM admin.tb_submodulos s WHERE s.fk_modulo_id = m.modulo_id AND s.submodulo_nombre = v.nombre);
+
+INSERT INTO admin.tb_roles (rol_nombre, rol_descripcion, fk_submodulo_id, rol_path, rol_codigo)
+SELECT v.nombre, v.descripcion, s.submodulo_id, v.ruta, v.codigo
+  FROM (VALUES
+        ('Panel', 'Bandejas de documentos', 'Bandejas de documentos: recibidos, borradores, por firmar, enviados y archivados',
+         '/documental/bandeja', 'DOC_BANDEJA'),
+        ('Documentos', 'Redactar documentos', 'Crear y editar borradores, enviar a revisión y emitir', NULL, 'DOC_REDACTAR'),
+        ('Documentos', 'Ventanilla', 'Registro de la correspondencia que ingresa a la institución', '/documental/ventanilla', 'DOC_VENTANILLA'),
+        ('Documentos', 'Registrar en ventanilla', 'Registrar documentos externos con su escaneado', NULL, 'DOC_VENTANILLA_REGISTRAR'),
+        ('Documentos', 'Anular documentos', 'Anular documentos emitidos o registrados (con motivo)', NULL, 'DOC_ANULAR'),
+        ('Parámetros', 'Tipos y numeración', 'Tipos de documento, sufijos y números iniciales por unidad', '/documental/tipos', 'DOC_TIPOS'),
+        ('Parámetros', 'Organigrama', 'Unidades, jerarquía, siglas y titulares', '/documental/organigrama', 'DOC_ORGANIGRAMA'),
+        ('Parámetros', 'Configurar gestión documental', 'Editar tipos, numeración, siglas y jerarquía de unidades', NULL, 'DOC_CONFIGURAR')
+       ) AS v(grupo, nombre, descripcion, ruta, codigo)
+  JOIN admin.tb_modulos m ON m.modulo_nombre = 'Gestión documental'
+  JOIN admin.tb_submodulos s ON s.fk_modulo_id = m.modulo_id AND s.submodulo_nombre = v.grupo
+ WHERE NOT EXISTS (SELECT 1 FROM admin.tb_roles r WHERE r.rol_codigo = v.codigo)
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_roles r WHERE v.ruta IS NOT NULL AND r.rol_path = v.ruta);
+
+-- Asignación inicial: administradores (todos) y, a todos los usuarios activos, la bandeja y la redacción
+INSERT INTO admin.tb_usuario_rol (fk_usuario_id, fk_rol_id)
+SELECT DISTINCT u.usuario_id, r.rol_id
+  FROM admin.tb_usuarios u
+  JOIN admin.tb_roles r ON r.rol_codigo IN ('DOC_BANDEJA', 'DOC_REDACTAR', 'DOC_VENTANILLA', 'DOC_VENTANILLA_REGISTRAR', 'DOC_ANULAR',
+                                            'DOC_TIPOS', 'DOC_ORGANIGRAMA', 'DOC_CONFIGURAR')
+ WHERE (admin.fn_es_administrador(u.usuario_id)
+        OR (r.rol_codigo IN ('DOC_BANDEJA', 'DOC_REDACTAR') AND COALESCE(u.usuario_estado, 'ACTIVO') = 'ACTIVO'))
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_usuario_rol x WHERE x.fk_usuario_id = u.usuario_id AND x.fk_rol_id = r.rol_id);
+INSERT INTO admin.tb_perfil_rol (fk_perfil_id, fk_rol_id)
+SELECT pf.perfil_id, r.rol_id FROM admin.tb_perfiles pf
+  JOIN admin.tb_roles r ON r.rol_codigo IN ('DOC_BANDEJA', 'DOC_REDACTAR', 'DOC_VENTANILLA', 'DOC_VENTANILLA_REGISTRAR', 'DOC_ANULAR',
+                                            'DOC_TIPOS', 'DOC_ORGANIGRAMA', 'DOC_CONFIGURAR')
+ WHERE admin.fn_perfil_es_administrador(pf.perfil_id)
+ON CONFLICT DO NOTHING;
+
+
+-- ======================================================================================================
 -- 13. PARÁMETROS DEL SISTEMA (tipos unificados, historial de cambios y privilegios de la pantalla)
 -- ======================================================================================================
 -- =============================================================================
@@ -4856,7 +5287,7 @@ ALTER TABLE admin.tb_roles ADD COLUMN IF NOT EXISTS rol_estado text;
 
 -- 2. Orden de los módulos
 UPDATE admin.tb_modulos m SET modulo_orden = v.orden
-  FROM (VALUES ('Dir. Administrativa', 10), ('Operaciones', 20), ('Subjefatura', 30), ('Archivo', 40), ('Administración', 90)) AS v(nombre, orden)
+  FROM (VALUES ('Dir. Administrativa', 10), ('Operaciones', 20), ('Subjefatura', 30), ('Archivo', 40), ('Gestión documental', 50), ('Administración', 90)) AS v(nombre, orden)
  WHERE m.modulo_nombre = v.nombre AND m.modulo_orden = 100;
 
 -- 3. Grupos (submódulos) nuevos, buscados por módulo y nombre
@@ -4878,6 +5309,8 @@ UPDATE admin.tb_submodulos s SET submodulo_orden = v.orden, submodulo_menu = v.m
                ('Operaciones', 'Distributivo', 30, 'GRUPO'),
                ('Subjefatura', 'Panel', 10, 'DIRECTO'), ('Subjefatura', 'Atención prehospitalaria', 20, 'GRUPO'),
                ('Subjefatura', 'Voluntarios', 30, 'GRUPO'),
+               ('Gestión documental', 'Panel', 10, 'DIRECTO'), ('Gestión documental', 'Documentos', 20, 'GRUPO'),
+               ('Gestión documental', 'Parámetros', 30, 'GRUPO'),
                ('Administración', 'Usuarios y perfiles', 10, 'GRUPO'), ('Administración', 'Parámetros', 20, 'GRUPO')) AS v(modulo, nombre, orden, menu)
   JOIN admin.tb_modulos m ON m.modulo_nombre = v.modulo
  WHERE s.fk_modulo_id = m.modulo_id AND s.submodulo_nombre = v.nombre AND s.submodulo_orden = 100;
@@ -4920,6 +5353,8 @@ BEGIN
         ('ADM_MOVILIZACION_CREAR', 'Dir. Administrativa', 'Gestión', 11, NULL, NULL, '{Ordenes de movilización}'),
         ('ADM_COMBUSTIBLE', 'Dir. Administrativa', 'Gestión', 20, 'Órdenes de combustible', 'Órdenes de combustible', '{Ordenes de combustible}'),
         ('ADM_COMBUSTIBLE_CREAR', 'Dir. Administrativa', 'Gestión', 21, NULL, NULL, '{Ordenes de combustible}'),
+        ('ADM_ORDENES_TRABAJO', 'Dir. Administrativa', 'Gestión', 25, 'Órdenes de trabajo', NULL, '{Servicios generales}'),
+        ('ADM_ORDEN_TRABAJO_GESTIONAR', 'Dir. Administrativa', 'Gestión', 26, NULL, NULL, '{Servicios generales}'),
         ('MANT_ORDENES', 'Dir. Administrativa', 'Gestión', 30, 'Órdenes de mantenimiento', 'Órdenes de mantenimiento', '{Mantenimiento vehicular}'),
         ('MANT_ORDEN_CREAR', 'Dir. Administrativa', 'Gestión', 31, NULL, NULL, '{Mantenimiento vehicular}'),
         ('MANT_ORDEN_RECIBIR', 'Dir. Administrativa', 'Gestión', 32, NULL, NULL, '{Mantenimiento vehicular}'),
@@ -4942,6 +5377,15 @@ BEGIN
         ('SBJ_UBV_ACTIVIDADES', 'Subjefatura', 'Voluntarios', 20, 'Actividades', 'Actividades de voluntarios', '{Voluntarios}'),
         ('SBJ_UBV_EVENTOS', 'Subjefatura', 'Voluntarios', 30, 'Eventos', 'Eventos de voluntarios', '{Voluntarios}'),
         -- Administración del sistema
+        ('DOC_BANDEJA', 'Gestión documental', 'Panel', 10, 'Panel', 'Bandejas de documentos', '{Panel}'),
+        ('DOC_REDACTAR', 'Gestión documental', 'Documentos', 10, NULL, NULL, '{Documentos}'),
+        ('DOC_VENTANILLA', 'Gestión documental', 'Documentos', 20, 'Ventanilla', NULL, '{Documentos}'),
+        ('DOC_VENTANILLA_REGISTRAR', 'Gestión documental', 'Documentos', 21, NULL, NULL, '{Documentos}'),
+        ('DOC_ANULAR', 'Gestión documental', 'Documentos', 30, NULL, NULL, '{Documentos}'),
+        ('DOC_TIPOS', 'Gestión documental', 'Parámetros', 10, 'Tipos y numeración', NULL, '{Parámetros}'),
+        ('DOC_ORGANIGRAMA', 'Gestión documental', 'Parámetros', 20, 'Organigrama', NULL, '{Parámetros}'),
+        ('DOC_CONFIGURAR', 'Gestión documental', 'Parámetros', 30, NULL, NULL, '{Parámetros}'),
+
         ('SIS_USUARIOS', 'Administración', 'Usuarios y perfiles', 10, 'Usuarios', NULL, '{Usuarios y perfiles}'),
         ('SIS_PERFILES', 'Administración', 'Usuarios y perfiles', 20, 'Perfiles', NULL, '{Usuarios y perfiles}'),
         ('SIS_PARAMETROS', 'Administración', 'Parámetros', 10, 'Parámetros', NULL, '{Parámetros}'),

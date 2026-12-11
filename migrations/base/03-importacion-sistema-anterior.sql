@@ -428,6 +428,13 @@ ON CONFLICT DO NOTHING;
 
 PERFORM setval(pg_get_serial_sequence('tthh.tb_direcciones', 'direccion_id'), (SELECT MAX(direccion_id) FROM tthh.tb_direcciones));
 
+-- Organigrama: unidad superior (también completa bases importadas antes de esta columna; no pisa lo editado)
+UPDATE tthh.tb_direcciones d SET fk_direccion_id = t.padre
+  FROM dblink('legacy', $$ SELECT direccion_id, fk_direccion_id FROM tthh.tb_direcciones WHERE fk_direccion_id IS NOT NULL $$)
+       AS t (direccion_id integer, padre integer)
+ WHERE d.direccion_id = t.direccion_id AND d.fk_direccion_id IS NULL AND t.padre <> t.direccion_id
+   AND EXISTS (SELECT 1 FROM tthh.tb_direcciones x WHERE x.direccion_id = t.padre);
+
 INSERT INTO administrativo.tb_vehiculos (
     vehiculo_id,
     fk_usuario_id,
@@ -784,6 +791,44 @@ ON CONFLICT DO NOTHING;
 
 PERFORM setval(pg_get_serial_sequence('tthh.tb_personal_puestos', 'ppersonal_id'), (SELECT MAX(ppersonal_id) FROM tthh.tb_personal_puestos));
 
+-- Estados del personal al día con el sistema anterior: lo ya importado no se repite (ON CONFLICT DO NOTHING), así que
+-- quien salió o cambió de puesto después de la primera importación seguía EN FUNCIONES. Solo se actualiza la fila que es
+-- la misma en ambas bases (mismo id y misma persona / mismo funcionario); no se borra nada.
+UPDATE tthh.tb_personal n
+   SET personal_estado = t.personal_estado
+  FROM dblink('legacy', $$ SELECT personal_id, fk_persona_id, personal_estado FROM tthh.tb_personal $$)
+       AS t (personal_id integer, fk_persona_id integer, personal_estado text)
+ WHERE n.personal_id = t.personal_id AND n.fk_persona_id = t.fk_persona_id
+   AND n.personal_estado IS DISTINCT FROM t.personal_estado;
+
+UPDATE tthh.tb_puestos n
+   SET puesto_estado = t.puesto_estado
+  FROM dblink('legacy', $$ SELECT puesto_id, puesto_nombre, puesto_estado FROM tthh.tb_puestos $$)
+       AS t (puesto_id integer, puesto_nombre text, puesto_estado text)
+ WHERE n.puesto_id = t.puesto_id AND upper(trim(n.puesto_nombre)) = upper(trim(t.puesto_nombre))
+   AND n.puesto_estado IS DISTINCT FROM t.puesto_estado;
+
+UPDATE tthh.tb_personal_puestos n
+   SET ppersonal_estado = t.ppersonal_estado, personal_fecha_salida = t.personal_fecha_salida,
+       personal_motivo_salida = t.personal_motivo_salida
+  FROM dblink('legacy', $$ SELECT ppersonal_id, fk_personal_id, fk_puesto_id, ppersonal_estado, personal_fecha_salida, personal_motivo_salida
+                             FROM tthh.tb_personal_puestos $$)
+       AS t (ppersonal_id integer, fk_personal_id integer, fk_puesto_id integer, ppersonal_estado text, personal_fecha_salida date,
+             personal_motivo_salida text)
+ WHERE n.ppersonal_id = t.ppersonal_id AND n.fk_personal_id = t.fk_personal_id AND n.fk_puesto_id = t.fk_puesto_id
+   AND (n.ppersonal_estado, n.personal_fecha_salida, n.personal_motivo_salida)
+       IS DISTINCT FROM (t.ppersonal_estado, t.personal_fecha_salida, t.personal_motivo_salida);
+
+-- Filas con el mismo id pero otra persona (la base nueva ya tenía datos propios): no se tocan; se avisan para revisarlas
+RAISE NOTICE 'Personal: fichas con el mismo id y otra persona que en db_cbsd: %; asignaciones de puesto con el mismo id y otro funcionario o puesto: %.',
+    (SELECT count(*) FROM tthh.tb_personal n
+       JOIN dblink('legacy', $$ SELECT personal_id, fk_persona_id FROM tthh.tb_personal $$) AS t (personal_id integer, fk_persona_id integer)
+         ON t.personal_id = n.personal_id AND t.fk_persona_id IS DISTINCT FROM n.fk_persona_id),
+    (SELECT count(*) FROM tthh.tb_personal_puestos n
+       JOIN dblink('legacy', $$ SELECT ppersonal_id, fk_personal_id, fk_puesto_id FROM tthh.tb_personal_puestos $$)
+            AS t (ppersonal_id integer, fk_personal_id integer, fk_puesto_id integer)
+         ON t.ppersonal_id = n.ppersonal_id AND (t.fk_personal_id, t.fk_puesto_id) IS DISTINCT FROM (n.fk_personal_id, n.fk_puesto_id));
+
 INSERT INTO tthh.tb_conductores (
     conductor_id,
     conductor_registro,
@@ -1052,3 +1097,42 @@ PERFORM setval(
     pg_get_serial_sequence('resources.cie', 'cie_id'),
     (SELECT MAX(cie_id) FROM resources.cie)
 );
+
+-- Órdenes de trabajo (lavado de vehículos): se copian con su número; la unidad (logistica.tb_unidades) pasa a su vehículo
+-- y la estación queda como texto. Quien emitió, el director y el operador se dejan vacíos si no existen en la base nueva
+-- (salvo quien emitió, obligatorio: esa orden se omite). Estados: lo que diga ANUL... -> ANULADA; lo demás -> EMITIDA.
+INSERT INTO logistica.tb_ordenestrabajo (
+    orden_id, orden_registro, orden_estado, fk_usuario_id, fk_vehiculo_id, orden_estacion, operador_id, director_administrativo,
+    tecnico_servicios, tecnico_puesto, orden_codigo, orden_serie, orden_anio, orden_tipo, orden_destino, orden_fecha_emision,
+    orden_fecha_validez, orden_fecha_utilizacion, orden_observaciones
+)
+SELECT t.orden_id, t.orden_registro, t.orden_estado, t.fk_usuario_id, t.fk_vehiculo_id, t.orden_estacion,
+       CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_conductores c WHERE c.conductor_id = t.operador_id) THEN t.operador_id END,
+       CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.director_administrativo) THEN t.director_administrativo END,
+       t.tecnico_servicios, t.tecnico_puesto, t.orden_codigo, t.orden_serie, t.orden_anio, t.orden_tipo, t.orden_destino, t.orden_fecha_emision,
+       t.orden_fecha_validez, t.orden_fecha_utilizacion, t.orden_observaciones
+FROM dblink('legacy', $$
+    SELECT o.orden_id, o.orden_registro,
+           CASE WHEN upper(COALESCE(o.orden_estado, '')) LIKE '%ANUL%' THEN 'ANULADA' ELSE 'EMITIDA' END,
+           o.fk_usuario_id, u.fk_vehiculo_id,
+           -- el nombre de la estación sin depender de las columnas exactas de la tabla anterior
+           NULLIF(trim(to_jsonb(e) ->> 'estacion_nombre'), ''),
+           o.operador_id, o.director_administrativo, o.tecnico_servicios, o.tecnico_puesto, o.orden_codigo, COALESCE(o.orden_serie, 0),
+           date_part('year', COALESCE(o.orden_fecha_emision, o.orden_registro))::int,
+           COALESCE(NULLIF(trim(o.orden_tipo), ''), 'LAVADA COMPLETA'), o.orden_destino, COALESCE(o.orden_fecha_emision, o.orden_registro),
+           COALESCE(o.orden_fecha_validez, COALESCE(o.orden_fecha_emision, o.orden_registro)::date), o.orden_fecha_utilizacion, o.orden_observaciones
+      FROM logistica.tb_ordenestrabajo o
+      JOIN logistica.tb_unidades u ON u.unidad_id = o.fk_unidad_id
+      LEFT JOIN tthh.tb_estaciones e ON e.estacion_id = o.fk_estacion_id
+$$) AS t (
+    orden_id integer, orden_registro timestamp, orden_estado text, fk_usuario_id integer, fk_vehiculo_id integer, orden_estacion text,
+    operador_id integer, director_administrativo integer, tecnico_servicios integer, tecnico_puesto text, orden_codigo text, orden_serie integer,
+    orden_anio integer, orden_tipo text, orden_destino text, orden_fecha_emision timestamp, orden_fecha_validez date, orden_fecha_utilizacion date,
+    orden_observaciones text
+)
+WHERE EXISTS (SELECT 1 FROM administrativo.tb_vehiculos v WHERE v.vehiculo_id = t.fk_vehiculo_id)
+  AND EXISTS (SELECT 1 FROM admin.tb_usuarios x WHERE x.usuario_id = t.fk_usuario_id)
+  AND EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.tecnico_servicios)
+ON CONFLICT DO NOTHING;
+
+PERFORM setval(pg_get_serial_sequence('logistica.tb_ordenestrabajo', 'orden_id'), (SELECT MAX(orden_id) FROM logistica.tb_ordenestrabajo));

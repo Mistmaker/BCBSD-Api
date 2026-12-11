@@ -189,10 +189,10 @@ function reportePlantilla(string $rutaRelativa, array $variables): string
     return strtr($html, $pares);
 }
 
-/** Genera el PDF y lo envía al navegador (inline). */
-function reporteSalida(string $html, string $titulo, string $archivo): void
+/** Genera el PDF y lo envía al navegador (inline). $orientacion: 'P' vertical | 'L' horizontal. */
+function reporteSalida(string $html, string $titulo, string $archivo, string $orientacion = 'P'): void
 {
-    $pdf = new Html2Pdf('P', 'A4', 'es', true, 'UTF-8', [0, 0, 0, 0]);
+    $pdf = new Html2Pdf($orientacion === 'L' ? 'L' : 'P', 'A4', 'es', true, 'UTF-8', [0, 0, 0, 0]);
     $pdf->pdf->SetDisplayMode('real');
     $pdf->pdf->SetCreator('BCBSD');
     $pdf->pdf->SetTitle($titulo);

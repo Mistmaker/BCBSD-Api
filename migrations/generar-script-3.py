@@ -79,15 +79,18 @@ secciones = [
      leer('migrations/operadores/01-operadores.sql')),
     ("7. USUARIOS Y PERFILES (privilegios por perfil, menú de administración, claves)",
      leer('migrations/admin/01-usuarios-perfiles.sql')),
-    ("8. PETICIÓN DE MATERIALES Y RESUMEN GERENCIAL (servicios generales)",
+    ("8. PETICIÓN DE MATERIALES, RESUMEN GERENCIAL Y ÓRDENES DE TRABAJO (servicios generales)",
      leer('migrations/servicios-generales/01-peticion-materiales.sql') + '\n' +
-     leer('migrations/servicios-generales/02-resumen-gerencial.sql')),
+     leer('migrations/servicios-generales/02-resumen-gerencial.sql') + '\n' +
+     leer('migrations/servicios-generales/03-ordenes-trabajo.sql')),
     ("9. REVISIÓN: borrado lógico de documentos de archivo",
      leer('migrations/revision/01-borrado-logico.sql')),
     ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística, privilegios, auxilio e incendio, formato impreso, unidades y jornadas",
      leer('migrations/operaciones/01-partes-servicio.sql') + '\n' +
      leer('migrations/operaciones/02-partes-auxilio-incendio.sql') + '\n' +
      leer('migrations/operaciones/03-partes-formato-distributivo.sql')),
+    ("10.1 PERSONAL EN FUNCIONES (vistas únicas para los selects de personal)",
+     leer('migrations/tthh/01-personal-en-funciones.sql')),
     ("11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional",
      importacion_como_bloque(leer('migrations/base/03-importacion-sistema-anterior.sql'), leer('migrations/mantenimiento/03-importacion-db_cbsd.sql'))),
     ("12. REGISTRO INICIAL DE LA INSTITUCIÓN Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
@@ -115,6 +118,8 @@ SELECT (SELECT persona_id FROM resources.tb_personas WHERE persona_doc_identidad
        'admin', '$2y$10$C64q4N9kT3MqHUyzmqjpIe2x8/GGYSgIK2ZjDmthuP2NasZqazLxO', true
  WHERE NOT EXISTS (SELECT 1 FROM admin.tb_usuarios);
 """),
+    ("12.1 GESTIÓN DOCUMENTAL (fase 1): organigrama, tipos y numeración, documentos, recorrido, ventanilla, parámetros y privilegios",
+     leer('migrations/documental/01-gestion-documental.sql')),
     ("13. PARÁMETROS DEL SISTEMA (tipos unificados, historial de cambios y privilegios de la pantalla)",
      leer('migrations/admin/04-parametros.sql')),
     ("14. MENÚ ORDENADO Y AGRUPADO (Panel, Parámetros, Gestión...), privilegio APH y pantallas en desuso",
