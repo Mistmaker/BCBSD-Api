@@ -819,7 +819,12 @@ UPDATE tthh.tb_personal_puestos n
    AND (n.ppersonal_estado, n.personal_fecha_salida, n.personal_motivo_salida)
        IS DISTINCT FROM (t.ppersonal_estado, t.personal_fecha_salida, t.personal_motivo_salida);
 
--- Filas con el mismo id pero otra persona (la base nueva ya tenía datos propios): no se tocan; se avisan para revisarlas
+-- Filas con el mismo id pero otra persona (la base nueva ya tenía datos propios, p. ej. importados con el script.sql anterior,
+-- que no copiaba persona_id): no se tocan; se avisan. Revisar con herramientas/diagnostico-importacion-personal.sql
+RAISE NOTICE 'Personas: con el mismo id y otra cédula que en db_cbsd: %.',
+    (SELECT count(*) FROM resources.tb_personas n
+       JOIN dblink('legacy', $$ SELECT persona_id, persona_doc_identidad FROM resources.tb_personas $$) AS t (persona_id integer, cedula text)
+         ON t.persona_id = n.persona_id AND upper(trim(t.cedula)) IS DISTINCT FROM upper(trim(n.persona_doc_identidad)));
 RAISE NOTICE 'Personal: fichas con el mismo id y otra persona que en db_cbsd: %; asignaciones de puesto con el mismo id y otro funcionario o puesto: %.',
     (SELECT count(*) FROM tthh.tb_personal n
        JOIN dblink('legacy', $$ SELECT personal_id, fk_persona_id FROM tthh.tb_personal $$) AS t (personal_id integer, fk_persona_id integer)
