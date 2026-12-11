@@ -16,7 +16,11 @@ try {
         $tipos = mantLista(parametro($db, 'ODT_TIPOS_TRABAJO', 'LAVADA COMPLETA'));
         $cargos = mantLista(parametro($db, 'ODT_CARGOS_RESPONSABLE', ''));
         $dias = (int) parametro($db, 'ODT_VALIDEZ_DIAS', 0);
+        $complemento = (string) parametro($db, 'ODT_DIRECTOR_CARGO_COMPLEMENTO', '');
         $director = mantDirectorAdministrativo($db);
+        if ($director) {
+            $director['cargo'] = odtCargoDirector($director['puesto_nombre'], $complemento);
+        }
         $db->query('SELECT v.ppersonal_id, concat(v.persona_apellidos, \' \', v.persona_nombres) AS nombre, v.puesto_nombre
                       FROM admin.tb_usuarios u JOIN tthh.vw_personal_en_funciones v ON v.persona_id = u.fk_persona_id
                      WHERE u.usuario_id = :u');

@@ -2712,36 +2712,39 @@ ON CONFLICT DO NOTHING;
 -- ÓRDENES DE TRABAJO (Servicios generales) - re-ejecutable, no borra datos
 -- Autorizan un trabajo externo sobre una unidad, normalmente el lavado (LAVADA COMPLETA) en una lavadora (destino).
 -- Se emiten varias a la vez: una orden por cada unidad seleccionada, con números consecutivos.
--- Código {SIGLAS}{AA}ODT{NNNNN} (p. ej. CBSD26ODT00341); la secuencia reinicia cada año y puede continuar la del sistema
--- anterior con el parámetro ODT_CONTINUAR_NUMERACION.
+-- Código {SIGLAS}{AA}ODT{NNNNN} (p. ej. CBSD26ODT00341); la secuencia reinicia cada año.
+-- Misma estructura que logistica.tb_ordenestrabajo del sistema anterior (la importación la copia con su número), salvo:
+--   fk_unidad_id (logistica.tb_unidades) -> fk_vehiculo_id; fk_estacion_id -> orden_estacion (nombre a la fecha de emisión).
+-- Formato impreso: reportes/formatos/servicios-generales/orden_trabajo.html (dos copias por hoja, como el anterior).
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS logistica.tb_ordenestrabajo (
     orden_id SERIAL NOT NULL PRIMARY KEY,
     orden_registro timestamp without time zone DEFAULT ('now'::text)::timestamp(0) with time zone,
+    orden_estado text NOT NULL DEFAULT 'EMITIDA',             -- EMITIDA | ANULADA
     fk_usuario_id integer NOT NULL REFERENCES admin.tb_usuarios(usuario_id),
-    orden_codigo text NOT NULL UNIQUE,
-    orden_anio integer NOT NULL,
-    orden_serie integer NOT NULL,                          -- "ORDEN NÚMERO 340"
-    orden_lote text,                                       -- órdenes emitidas juntas (para imprimirlas de una vez)
     fk_vehiculo_id integer NOT NULL REFERENCES administrativo.tb_vehiculos(vehiculo_id),
-    orden_tipo_trabajo text NOT NULL,                      -- LAVADA COMPLETA... (parámetro ODT_TIPOS_TRABAJO)
-    orden_destino text NOT NULL,                           -- lavadora o taller
-    orden_fecha_emision timestamp without time zone NOT NULL,
-    orden_valido_hasta date NOT NULL,
-    director_id integer REFERENCES tthh.tb_personal_puestos(ppersonal_id),
+    orden_estacion text,                                       -- estación o área de la unidad al emitir
+    operador_id integer REFERENCES tthh.tb_conductores(conductor_id),   -- opcional; si falta se llena a mano en el impreso
+    director_administrativo integer REFERENCES tthh.tb_personal_puestos(ppersonal_id),  -- RECIBIDO POR
     director_cargo text,
-    responsable_id integer NOT NULL REFERENCES tthh.tb_personal_puestos(ppersonal_id),
-    responsable_cargo text,
+    tecnico_servicios integer NOT NULL REFERENCES tthh.tb_personal_puestos(ppersonal_id),  -- EMITIDO POR (responsable)
+    tecnico_puesto text,
+    orden_codigo text NOT NULL UNIQUE,
+    orden_serie integer NOT NULL DEFAULT 0,                    -- "ÓRDENES DE TRABAJO NO. 340"
+    orden_anio integer NOT NULL,
+    orden_lote text,                                           -- órdenes emitidas juntas (se imprimen de una vez)
+    orden_tipo text NOT NULL,                                  -- LAVADA COMPLETA... (parámetro ODT_TIPOS_TRABAJO)
+    orden_destino text NOT NULL,                               -- lavadora o taller
+    orden_fecha_emision timestamp without time zone NOT NULL DEFAULT ('now'::text)::timestamp(0) with time zone,
+    orden_fecha_validez date NOT NULL,                         -- VÁLIDO HASTA
+    orden_fecha_utilizacion date,                              -- F. DE INGRESO A LAVADORA
     orden_observaciones text,
-    orden_estado text NOT NULL DEFAULT 'EMITIDA' CHECK (orden_estado IN ('EMITIDA', 'ANULADA')),
     orden_motivo_anulacion text,
     orden_fecha_anulacion timestamp without time zone,
-    fk_usuario_anula integer REFERENCES admin.tb_usuarios(usuario_id),
-    UNIQUE (orden_anio, orden_serie),
-    CHECK (orden_valido_hasta >= orden_fecha_emision::date)
+    fk_usuario_anula integer REFERENCES admin.tb_usuarios(usuario_id)
 );
-CREATE INDEX IF NOT EXISTS ix_ordenestrabajo_emision ON logistica.tb_ordenestrabajo (orden_fecha_emision DESC);
+CREATE INDEX IF NOT EXISTS ix_ordenestrabajo_anio_serie ON logistica.tb_ordenestrabajo (orden_anio, orden_serie);
 CREATE INDEX IF NOT EXISTS ix_ordenestrabajo_vehiculo ON logistica.tb_ordenestrabajo (fk_vehiculo_id, orden_fecha_emision DESC);
 CREATE INDEX IF NOT EXISTS ix_ordenestrabajo_lote ON logistica.tb_ordenestrabajo (orden_lote);
 COMMENT ON TABLE logistica.tb_ordenestrabajo IS 'Órdenes de trabajo (lavado de vehículos y trabajos externos): una por unidad';
@@ -2750,12 +2753,15 @@ COMMENT ON TABLE logistica.tb_ordenestrabajo IS 'Órdenes de trabajo (lavado de 
 INSERT INTO admin.tb_params (param_key, param_value, param_type, param_name, param_modulo) VALUES
     ('ODT_TIPOS_TRABAJO', 'LAVADA COMPLETA|LAVADA SENCILLA|LAVADA DE MOTOR|LAVADA DE CHASIS|ENGRASADO|PULVERIZADO',
      'LISTA', 'Órdenes de trabajo: tipos de trabajo que se pueden elegir', 'SERVICIOS GENERALES'),
-    ('ODT_CARGOS_RESPONSABLE', '', 'LISTA',
+    ('ODT_CARGOS_RESPONSABLE', 'PROFESIONAL TÉCNICO EN SERVICIOS GENERALES|ANALISTA DE MANTENIMIENTO VEHICULAR', 'LISTA',
      'Órdenes de trabajo: cargos sugeridos para el responsable (además del puesto que tiene en Talento Humano)', 'SERVICIOS GENERALES'),
+    ('ODT_DIRECTOR_CARGO_COMPLEMENTO', 'ADMINISTRADOR DE LA ORDEN DE COMPRA', 'TEXTO',
+     'Órdenes de trabajo: texto que se agrega al cargo de quien recibe (director administrativo) en el impreso; vacío = solo su puesto',
+     'SERVICIOS GENERALES'),
     ('ODT_VALIDEZ_DIAS', '0', 'NUMERO',
      'Órdenes de trabajo: días de validez por defecto desde la emisión (0 = hasta el fin del mes de emisión)', 'SERVICIOS GENERALES'),
     ('ODT_CONTINUAR_NUMERACION', '', 'TEXTO',
-     'Órdenes de trabajo: último número emitido en el sistema anterior, como AAAA:NÚMERO (p. ej. 2026:340). La numeración de ese año sigue desde ahí; vacío = desde 1',
+     'Órdenes de trabajo: solo si NO se importaron las del sistema anterior: último número emitido allá, como AAAA:NÚMERO (p. ej. 2026:340); vacío = sigue lo registrado',
      'SERVICIOS GENERALES')
 ON CONFLICT (param_key) DO NOTHING;
 
@@ -4492,6 +4498,42 @@ BEGIN
             pg_get_serial_sequence('resources.cie', 'cie_id'),
             (SELECT MAX(cie_id) FROM resources.cie)
         );
+
+        INSERT INTO logistica.tb_ordenestrabajo (
+            orden_id, orden_registro, orden_estado, fk_usuario_id, fk_vehiculo_id, orden_estacion, operador_id, director_administrativo,
+            tecnico_servicios, tecnico_puesto, orden_codigo, orden_serie, orden_anio, orden_tipo, orden_destino, orden_fecha_emision,
+            orden_fecha_validez, orden_fecha_utilizacion, orden_observaciones
+        )
+        SELECT t.orden_id, t.orden_registro, t.orden_estado, t.fk_usuario_id, t.fk_vehiculo_id, t.orden_estacion,
+               CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_conductores c WHERE c.conductor_id = t.operador_id) THEN t.operador_id END,
+               CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.director_administrativo) THEN t.director_administrativo END,
+               t.tecnico_servicios, t.tecnico_puesto, t.orden_codigo, t.orden_serie, t.orden_anio, t.orden_tipo, t.orden_destino, t.orden_fecha_emision,
+               t.orden_fecha_validez, t.orden_fecha_utilizacion, t.orden_observaciones
+        FROM dblink('legacy', $$
+            SELECT o.orden_id, o.orden_registro,
+                   CASE WHEN upper(COALESCE(o.orden_estado, '')) LIKE '%ANUL%' THEN 'ANULADA' ELSE 'EMITIDA' END,
+                   o.fk_usuario_id, u.fk_vehiculo_id,
+                   -- el nombre de la estación sin depender de las columnas exactas de la tabla anterior
+                   NULLIF(trim(to_jsonb(e) ->> 'estacion_nombre'), ''),
+                   o.operador_id, o.director_administrativo, o.tecnico_servicios, o.tecnico_puesto, o.orden_codigo, COALESCE(o.orden_serie, 0),
+                   date_part('year', COALESCE(o.orden_fecha_emision, o.orden_registro))::int,
+                   COALESCE(NULLIF(trim(o.orden_tipo), ''), 'LAVADA COMPLETA'), o.orden_destino, COALESCE(o.orden_fecha_emision, o.orden_registro),
+                   COALESCE(o.orden_fecha_validez, COALESCE(o.orden_fecha_emision, o.orden_registro)::date), o.orden_fecha_utilizacion, o.orden_observaciones
+              FROM logistica.tb_ordenestrabajo o
+              JOIN logistica.tb_unidades u ON u.unidad_id = o.fk_unidad_id
+              LEFT JOIN tthh.tb_estaciones e ON e.estacion_id = o.fk_estacion_id
+        $$) AS t (
+            orden_id integer, orden_registro timestamp, orden_estado text, fk_usuario_id integer, fk_vehiculo_id integer, orden_estacion text,
+            operador_id integer, director_administrativo integer, tecnico_servicios integer, tecnico_puesto text, orden_codigo text, orden_serie integer,
+            orden_anio integer, orden_tipo text, orden_destino text, orden_fecha_emision timestamp, orden_fecha_validez date, orden_fecha_utilizacion date,
+            orden_observaciones text
+        )
+        WHERE EXISTS (SELECT 1 FROM administrativo.tb_vehiculos v WHERE v.vehiculo_id = t.fk_vehiculo_id)
+          AND EXISTS (SELECT 1 FROM admin.tb_usuarios x WHERE x.usuario_id = t.fk_usuario_id)
+          AND EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.tecnico_servicios)
+        ON CONFLICT DO NOTHING;
+
+        PERFORM setval(pg_get_serial_sequence('logistica.tb_ordenestrabajo', 'orden_id'), (SELECT MAX(orden_id) FROM logistica.tb_ordenestrabajo));
 
         -- Mantenimiento vehicular
 

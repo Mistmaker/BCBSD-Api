@@ -5,12 +5,14 @@ require_once __DIR__ . '/../../classes/ordenesTrabajo.php';
 require_once __DIR__ . '/../../classes/reporte.php';
 require_once __DIR__ . '/../../vendor/autoload.php';
 // GET ?id=N    -> PDF de una orden de trabajo
-// GET ?lote=X  -> PDF con todas las órdenes emitidas juntas (una página por unidad)
-// Formato editable: reportes/formatos/servicios-generales/orden_trabajo.html
+// GET ?lote=X  -> PDF con todas las órdenes emitidas juntas (una hoja por unidad)
+// Formato del sistema anterior: A4 horizontal con dos copias iguales (original y copia) separadas por una línea de corte.
+// Plantilla editable: reportes/formatos/servicios-generales/orden_trabajo.html
 apiMetodo(['GET']);
 try {
     $db = new Database();
     requirePermiso($db, 'ADM_ORDENES_TRABAJO', 'ADM_ORDEN_TRABAJO_GESTIONAR');
+    $complemento = (string) parametro($db, 'ODT_DIRECTOR_CARGO_COMPLEMENTO', '');
     $inst = reporteInstitucion($db);
     $id = apiParamId();
     if ($id !== null) {
@@ -23,38 +25,59 @@ try {
     if (!$ordenes) {
         jsonResponse(['error' => 'Orden de trabajo no encontrada'], 404);
     }
-    $fecha = fn(?string $f) => $f ? date('d/m/Y', strtotime($f)) . (strlen($f) > 10 ? ' ' . substr($f, 11, 5) : '') : '';
+
+    $recursos = realpath(__DIR__ . '/../recursos');
+    $estilos = str_replace(['{{margin_left}}', '{{margin_right}}'], ['10', '10'], file_get_contents($recursos . '/style.css'));
     $html = '';
     foreach ($ordenes as $o) {
+        $operador = $o['operador_nombre']
+            ? '<b>C.C.:</b> ' . e($o['operador_cc']) . '<br><b>NOMBRE:</b> ' . e($o['operador_nombre']) . '<br><b>CARGO:</b> ' . e($o['operador_puesto'])
+            : '<br><b>C.C.:</b> ____________________<br><br><b>NOMBRE:</b> ________________________________________<br><br><b>CARGO:</b> ________________________________________<br>';
         $anulada = $o['orden_estado'] === 'ANULADA'
-            ? '<div style="text-align:center;color:#bf0411;font-size:14px;font-weight:bold;margin-bottom:3mm;">ANULADA: ' . e($o['orden_motivo_anulacion']) . '</div>' : '';
-        $cuerpo = reportePlantilla('servicios-generales/orden_trabajo.html', [
+            ? '<div style="text-align:center;color:#bf0411;font-size:13px;font-weight:bold;margin-bottom:2mm;">ANULADA: ' . e($o['orden_motivo_anulacion']) . '</div>' : '';
+        $copia = reportePlantilla('servicios-generales/orden_trabajo.html', [
+            'slogan' => e($inst['sistema_slogan'] ?? ''),
             'anulada_html' => $anulada,
-            'institucion' => e(mb_strtoupper($inst['sistema_nombre'])),
             'numero' => e($o['orden_serie']),
             'codigo' => e($o['orden_codigo']),
+            'institucion' => e(mb_strtoupper($inst['sistema_nombre'])),
+            'ruc' => e($inst['sistema_ruc'] ?? ''),
+            'estacion' => e($o['vehiculo_unidad']),
             'sigla' => e($o['vehiculo_sigla']),
             'placa' => e($o['vehiculo_placa']),
-            'marca_modelo' => e(trim(($o['vehiculo_marca'] ?? '') . ' / ' . ($o['vehiculo_modelo'] ?? ''), ' /')),
-            'tipo_vehiculo' => e($o['vehiculo_tipo']),
             'motor' => e($o['vehiculo_motor']),
             'chasis' => e($o['vehiculo_chasis']),
-            'unidad' => e($o['vehiculo_unidad']),
             'tipo_trabajo' => e($o['orden_tipo_trabajo']),
             'destino' => e($o['orden_destino']),
-            'fecha_emision' => e($fecha($o['orden_fecha_emision'])),
-            'valido_hasta' => e($fecha($o['orden_valido_hasta'])),
-            'observaciones_html' => $o['orden_observaciones']
-                ? '<div style="font-size:9px;margin-top:3mm;"><b>Observaciones:</b> ' . nl2br(e($o['orden_observaciones'])) . '</div>' : '',
-            'responsable_nombre' => e($o['responsable_nombre']),
-            'responsable_cargo' => e($o['responsable_cargo'] ?: $o['responsable_puesto']),
+            'operador_html' => $operador,
+            'fecha_emision' => e(odtFechaLarga($o['orden_fecha_emision_completa'])),
+            'valido_hasta' => e(odtFechaLarga($o['orden_valido_hasta'])),
+            'fecha_utilizacion' => e(odtFechaLarga($o['orden_fecha_utilizacion'])),
+            'tecnico_nombre' => e($o['responsable_nombre']),
+            'tecnico_cc' => e($o['responsable_cc']),
+            'tecnico_cargo' => e($o['responsable_cargo'] ?: $o['responsable_puesto']),
             'director_nombre' => e($o['director_nombre'] ?? ''),
-            'director_cargo' => e($o['director_cargo'] ?: ($o['director_puesto'] ?? '')),
+            'director_cc' => e($o['director_cc'] ?? ''),
+            'director_cargo' => e($o['director_cargo'] ?: odtCargoDirector($o['director_puesto'] ?? '', $complemento)),
+            'observaciones' => nl2br(e($o['orden_observaciones'] ?? '')),
+            'usuario' => e($o['usuario']),
+            'sistema_direccion' => e($inst['sistema_direccion']),
+            'sistema_telefono' => e($inst['sistema_telefono']),
+            'sistema_correo' => e($inst['sistema_correo']),
+            'sistema_sitioweb' => e($inst['sistema_sitioweb']),
+            'SYSTEM_FACEBOOK_URI' => e($inst['sistema_facebook']),
+            'SYSTEM_TWITTER_URI' => e($inst['sistema_twitter']),
         ]);
-        $html .= reporteHtml($inst, ['DIRECCIÓN ADMINISTRATIVA', 'SERVICIOS GENERALES', 'ORDEN DE TRABAJO', $o['orden_codigo']], $cuerpo);
+        $html .= '<page backtop="4mm" backbottom="4mm" backleft="4mm" backright="4mm">
+            <table style="width:100%;">
+                <col style="width:50%;padding:0 10mm 0 8mm;border-right:1px dashed #555;" />
+                <col style="width:50%;padding:0 8mm 0 10mm;" />
+                <tr><td style="vertical-align:top;">' . $copia . '</td><td style="vertical-align:top;">' . $copia . '</td></tr>
+            </table></page>';
     }
+    $html = '<style>' . $estilos . 'table tbody th{background:none;color:black}table td,table th{border-color:#222d32;}.table-orden{font-size:7.5px;}</style>' . $html;
     $titulo = count($ordenes) === 1 ? 'Orden de trabajo ' . $ordenes[0]['orden_codigo'] : 'Ordenes de trabajo ' . $ordenes[0]['orden_codigo'] . ' a ' . end($ordenes)['orden_codigo'];
-    reporteSalida($html, $titulo, str_replace(' ', '_', $titulo) . '.pdf');
+    reporteSalida($html, $titulo, str_replace(' ', '_', $titulo) . '.pdf', 'L');
 } catch (Throwable $e) {
     apiError($e, 'No se pudo generar la orden de trabajo');
 }

@@ -1,28 +1,38 @@
+<!-- Una copia de la orden de trabajo (el impreso lleva dos, lado a lado, como el sistema anterior). Variables: {{...}} -->
+<div class="title-single text-center" style="margin:6mm 0 2mm;">DIRECCIÓN ADMINISTRATIVA</div>
+<div class="text-center" style="margin:0 0 5mm;font-size:10px;"><span style="font-weight:bold;font-style:italic;">{{slogan}}</span></div>
 {{anulada_html}}
-<div class="title-single" style="text-align:center;margin:2mm 0 1mm;">{{institucion}}</div>
-<div class="title-single" style="text-align:center;margin-bottom:5mm;">ORDEN DE TRABAJO N.º {{numero}} &nbsp;&nbsp; <span style="color:#bf0411;">{{codigo}}</span></div>
-<table class="t">
-    <tr><th colspan="4" class="bloque">DATOS DE LA UNIDAD</th></tr>
-    <tr><td class="lbl">UNIDAD</td><td class="val">{{sigla}}</td><td class="lbl">PLACA</td><td class="val">{{placa}}</td></tr>
-    <tr><td class="lbl">MARCA / MODELO</td><td class="val">{{marca_modelo}}</td><td class="lbl">TIPO</td><td class="val">{{tipo_vehiculo}}</td></tr>
-    <tr><td class="lbl">MOTOR</td><td class="val">{{motor}}</td><td class="lbl">CHASIS</td><td class="val">{{chasis}}</td></tr>
-    <tr><td class="lbl">ESTACIÓN / ÁREA</td><td colspan="3">{{unidad}}</td></tr>
+<table class="table table-bordered text-uppercase table-orden">
+    <col style="width:22%;">
+    <col style="width:28%;padding-left:8px;">
+    <col style="width:20%;">
+    <col style="width:30%;padding-left:8px;">
+    <tbody>
+        <tr><td colspan="4" class="title-single text-center">ÓRDENES DE TRABAJO NO. {{numero}}</td></tr>
+        <tr><td><b>ENTIDAD:</b></td><td colspan="3">{{institucion}}<br><b>RUC:</b> {{ruc}}<br><b>ESTACIÓN:</b> {{estacion}}</td></tr>
+        <tr><td><b>VEHICULO:</b></td><td>{{sigla}}</td><td><b>PLACAS:</b></td><td>{{placa}}</td></tr>
+        <tr><td><b>NO. MOTOR:</b></td><td>{{motor}}</td><td><b>NO. CHASIS:</b></td><td>{{chasis}}</td></tr>
+        <tr><td><b>TIPO TRABAJO:</b></td><td colspan="3">{{tipo_trabajo}}</td></tr>
+        <tr><td><b>LUGAR DESTINO:</b></td><td colspan="3">{{destino}}</td></tr>
+        <tr><td style="vertical-align:middle;"><b>OPERADOR:</b></td><td colspan="3">{{operador_html}}</td></tr>
+        <tr><td><b>F. EMISIÓN:</b></td><td colspan="3">{{fecha_emision}}</td></tr>
+        <tr><td><b>VÁLIDO HASTA:</b></td><td>{{valido_hasta}}</td><td><b>F. DE INGRESO A LAVADORA:</b></td><td>{{fecha_utilizacion}}</td></tr>
+        <tr>
+            <td colspan="2" class="text-center"><b>EMITIDO POR</b></td>
+            <td class="text-center"><b>SOLICITADO POR</b></td>
+            <td class="text-center"><b>RECIBIDO POR</b></td>
+        </tr>
+        <tr>
+            <td colspan="2" class="text-center" style="height:105px;vertical-align:bottom;">{{tecnico_nombre}}<br>C.I.: {{tecnico_cc}}<br><b>{{tecnico_cargo}}</b></td>
+            <td class="text-center" style="height:105px;vertical-align:bottom;">------------------------<br><b>FIRMA DEL<br>OPERADOR</b></td>
+            <td class="text-center" style="height:105px;vertical-align:bottom;">{{director_nombre}}<br>C.I.: {{director_cc}}<br><b>{{director_cargo}}</b></td>
+        </tr>
+        <tr><td colspan="4"><b>OBSERVACIONES:</b> {{observaciones}}<br><span style="color:#555;font-size:6.5px;">{{codigo}} · REGISTRADO POR: {{usuario}}</span></td></tr>
+    </tbody>
 </table>
-<table class="t" style="margin-top:4mm;">
-    <tr><th colspan="4" class="bloque">TRABAJO AUTORIZADO</th></tr>
-    <tr><td class="lbl">TIPO DE TRABAJO</td><td colspan="3"><b>{{tipo_trabajo}}</b></td></tr>
-    <tr><td class="lbl">DESTINO</td><td colspan="3">{{destino}}</td></tr>
-    <tr><td class="lbl">FECHA DE EMISIÓN</td><td class="val">{{fecha_emision}}</td><td class="lbl">VÁLIDO HASTA</td><td class="val">{{valido_hasta}}</td></tr>
-</table>
-{{observaciones_html}}
-<div class="texto" style="margin-top:5mm;">Se autoriza la ejecución del trabajo detallado sobre la unidad indicada. La presente orden es válida
-    únicamente hasta la fecha señalada y debe ser presentada en el destino junto con la unidad.</div>
-<table style="width:100%;margin-top:22mm;">
+<table style="width:100%;margin-top:6mm;font-size:8px;color:#333;">
     <tr>
-        <td style="width:50%;"><div class="firma">______________________________<br>{{responsable_nombre}}<br><b>{{responsable_cargo}}</b><br><b>RESPONSABLE</b></div></td>
-        <td style="width:50%;"><div class="firma">______________________________<br>{{director_nombre}}<br><b>{{director_cargo}}</b><br><b>AUTORIZA</b></div></td>
+        <td style="width:50%;">{{sistema_direccion}}<br>PBX: {{sistema_telefono}}<br>{{sistema_correo}}</td>
+        <td style="width:50%;text-align:right;">{{sistema_sitioweb}}<br>{{SYSTEM_FACEBOOK_URI}}<br>{{SYSTEM_TWITTER_URI}}</td>
     </tr>
-</table>
-<table style="width:100%;margin-top:14mm;">
-    <tr><td style="width:100%;"><div class="firma">______________________________<br><b>RECIBIDO EN EL DESTINO (firma, sello y fecha)</b></div></td></tr>
 </table>

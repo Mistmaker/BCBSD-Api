@@ -138,6 +138,8 @@ final class OrdenesTrabajoApiTest extends TestCase
         $this->assertSame('J-6', $o['vehiculo_sigla']);
         $this->assertSame('J20A705977', $o['vehiculo_motor']);
         $this->assertSame('prueba.odt', $o['usuario']);
+        $this->assertNull($o['operador_id']);
+        $this->assertNull($o['orden_fecha_utilizacion']);
         [, $lista] = $this->api('GET', 'servicios/administrativo/serv-generales/getOrdenesTrabajo.php?anio=2031');
         $this->assertSame([342, 341], array_map('intval', array_column(array_filter($lista, fn($x) => $x['orden_lote'] === $lote), 'orden_serie')));
 
@@ -149,9 +151,22 @@ final class OrdenesTrabajoApiTest extends TestCase
 
         // Edición: conserva el número
         [$codigo, $r, $texto] = $this->api('PUT', 'servicios/administrativo/serv-generales/setOrdenTrabajo.php',
-            $this->orden(['orden_id' => $id, 'vehiculos' => null, 'fk_vehiculo_id' => 9702, 'orden_tipo_trabajo' => 'LAVADA SENCILLA']));
+            $this->orden(['orden_id' => $id, 'vehiculos' => null, 'fk_vehiculo_id' => 9702, 'orden_tipo_trabajo' => 'LAVADA SENCILLA',
+                          'orden_fecha_utilizacion' => '2031-06-05']));
         $this->assertSame(200, $codigo, $texto);
         $this->assertSame($siglas . '31ODT00341', $r['orden_codigo']);
+        [, $o] = $this->api('GET', "servicios/administrativo/serv-generales/getOrdenesTrabajo.php?id=$id");
+        $this->assertSame('2031-06-05', $o['orden_fecha_utilizacion']);
+        $this->assertSame('LAVADA SENCILLA', $o['orden_tipo_trabajo']);
+        $this->assertSame(9702, (int) $o['fk_vehiculo_id']);
+        // Un tipo importado que ya no está en la lista se conserva al editar; cambiar a uno que no está, no
+        self::$pdo->exec("UPDATE logistica.tb_ordenestrabajo SET orden_tipo = 'LAVADO ANTIGUO' WHERE orden_id = $id");
+        [$codigo, , $texto] = $this->api('PUT', 'servicios/administrativo/serv-generales/setOrdenTrabajo.php',
+            $this->orden(['orden_id' => $id, 'fk_vehiculo_id' => 9702, 'orden_tipo_trabajo' => 'LAVADO ANTIGUO']));
+        $this->assertSame(200, $codigo, $texto);
+        [$codigo] = $this->api('PUT', 'servicios/administrativo/serv-generales/setOrdenTrabajo.php',
+            $this->orden(['orden_id' => $id, 'fk_vehiculo_id' => 9702, 'orden_tipo_trabajo' => 'PINTURA']));
+        $this->assertSame(422, $codigo);
 
         // PDF del lote (una página por unidad)
         [$codigo, , $pdf, $cabeceras] = $this->api('GET', 'reportes/servicios-generales/ordenTrabajo.php?lote=' . $lote);

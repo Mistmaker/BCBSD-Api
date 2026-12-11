@@ -27,6 +27,11 @@ final class OrdenesTrabajoTest extends TestCase
         $this->assertSame('CONDUCTOR', $d['responsable_cargo']);
         $this->assertSame(4, $d['director_id']);
         $this->assertNull($d['observaciones']);
+        $this->assertNull($d['operador_id']);
+        $this->assertNull($d['utilizacion']);
+        $d = odtValidar($this->orden(['operador_id' => '12', 'orden_fecha_utilizacion' => '2026-06-05']), self::TIPOS);
+        $this->assertSame(12, $d['operador_id']);
+        $this->assertSame('2026-06-05', $d['utilizacion']);
     }
 
     public function testEdicionUnaSolaUnidad(): void
@@ -58,6 +63,8 @@ final class OrdenesTrabajoTest extends TestCase
             [['orden_fecha_emision' => '03/06/2026'], 'emisión'],
             [['orden_valido_hasta' => ''], 'válido hasta'],
             [['orden_valido_hasta' => '2026-06-02'], 'anterior a la fecha de emisión'],
+            [['orden_fecha_utilizacion' => '05/06/2026'], 'ingreso a la lavadora inválida'],
+            [['orden_fecha_utilizacion' => '2026-06-01'], 'no puede ser anterior a la emisión'],
         ];
     }
 
@@ -76,6 +83,16 @@ final class OrdenesTrabajoTest extends TestCase
         $this->assertSame(0, odtContinuacion('2026:340', 2027)); // otro año: reinicia
         $this->assertSame(0, odtContinuacion('', 2026));
         $this->assertSame(0, odtContinuacion('340', 2026));
+    }
+
+    public function testFechaLargaYCargoDelDirector(): void
+    {
+        $this->assertSame('MIÉRCOLES, 03 DE JUNIO DE 2026 - 08:13:00', odtFechaLarga('2026-06-03 08:13:00'));
+        $this->assertSame('MARTES, 30 DE JUNIO DE 2026', odtFechaLarga('2026-06-30'));
+        $this->assertSame('', odtFechaLarga(null));
+        $this->assertSame('ANALISTA DE SERVICIOS GENERALES - ADMINISTRADOR DE LA ORDEN DE COMPRA',
+            odtCargoDirector('ANALISTA DE SERVICIOS GENERALES', 'ADMINISTRADOR DE LA ORDEN DE COMPRA'));
+        $this->assertSame('DIRECTOR ADMINISTRATIVO', odtCargoDirector('DIRECTOR ADMINISTRATIVO', ' '));
     }
 
     public function testCodigo(): void

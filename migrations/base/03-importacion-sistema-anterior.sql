@@ -1097,3 +1097,42 @@ PERFORM setval(
     pg_get_serial_sequence('resources.cie', 'cie_id'),
     (SELECT MAX(cie_id) FROM resources.cie)
 );
+
+-- Órdenes de trabajo (lavado de vehículos): se copian con su número; la unidad (logistica.tb_unidades) pasa a su vehículo
+-- y la estación queda como texto. Quien emitió, el director y el operador se dejan vacíos si no existen en la base nueva
+-- (salvo quien emitió, obligatorio: esa orden se omite). Estados: lo que diga ANUL... -> ANULADA; lo demás -> EMITIDA.
+INSERT INTO logistica.tb_ordenestrabajo (
+    orden_id, orden_registro, orden_estado, fk_usuario_id, fk_vehiculo_id, orden_estacion, operador_id, director_administrativo,
+    tecnico_servicios, tecnico_puesto, orden_codigo, orden_serie, orden_anio, orden_tipo, orden_destino, orden_fecha_emision,
+    orden_fecha_validez, orden_fecha_utilizacion, orden_observaciones
+)
+SELECT t.orden_id, t.orden_registro, t.orden_estado, t.fk_usuario_id, t.fk_vehiculo_id, t.orden_estacion,
+       CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_conductores c WHERE c.conductor_id = t.operador_id) THEN t.operador_id END,
+       CASE WHEN EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.director_administrativo) THEN t.director_administrativo END,
+       t.tecnico_servicios, t.tecnico_puesto, t.orden_codigo, t.orden_serie, t.orden_anio, t.orden_tipo, t.orden_destino, t.orden_fecha_emision,
+       t.orden_fecha_validez, t.orden_fecha_utilizacion, t.orden_observaciones
+FROM dblink('legacy', $$
+    SELECT o.orden_id, o.orden_registro,
+           CASE WHEN upper(COALESCE(o.orden_estado, '')) LIKE '%ANUL%' THEN 'ANULADA' ELSE 'EMITIDA' END,
+           o.fk_usuario_id, u.fk_vehiculo_id,
+           -- el nombre de la estación sin depender de las columnas exactas de la tabla anterior
+           NULLIF(trim(to_jsonb(e) ->> 'estacion_nombre'), ''),
+           o.operador_id, o.director_administrativo, o.tecnico_servicios, o.tecnico_puesto, o.orden_codigo, COALESCE(o.orden_serie, 0),
+           date_part('year', COALESCE(o.orden_fecha_emision, o.orden_registro))::int,
+           COALESCE(NULLIF(trim(o.orden_tipo), ''), 'LAVADA COMPLETA'), o.orden_destino, COALESCE(o.orden_fecha_emision, o.orden_registro),
+           COALESCE(o.orden_fecha_validez, COALESCE(o.orden_fecha_emision, o.orden_registro)::date), o.orden_fecha_utilizacion, o.orden_observaciones
+      FROM logistica.tb_ordenestrabajo o
+      JOIN logistica.tb_unidades u ON u.unidad_id = o.fk_unidad_id
+      LEFT JOIN tthh.tb_estaciones e ON e.estacion_id = o.fk_estacion_id
+$$) AS t (
+    orden_id integer, orden_registro timestamp, orden_estado text, fk_usuario_id integer, fk_vehiculo_id integer, orden_estacion text,
+    operador_id integer, director_administrativo integer, tecnico_servicios integer, tecnico_puesto text, orden_codigo text, orden_serie integer,
+    orden_anio integer, orden_tipo text, orden_destino text, orden_fecha_emision timestamp, orden_fecha_validez date, orden_fecha_utilizacion date,
+    orden_observaciones text
+)
+WHERE EXISTS (SELECT 1 FROM administrativo.tb_vehiculos v WHERE v.vehiculo_id = t.fk_vehiculo_id)
+  AND EXISTS (SELECT 1 FROM admin.tb_usuarios x WHERE x.usuario_id = t.fk_usuario_id)
+  AND EXISTS (SELECT 1 FROM tthh.tb_personal_puestos x WHERE x.ppersonal_id = t.tecnico_servicios)
+ON CONFLICT DO NOTHING;
+
+PERFORM setval(pg_get_serial_sequence('logistica.tb_ordenestrabajo', 'orden_id'), (SELECT MAX(orden_id) FROM logistica.tb_ordenestrabajo));

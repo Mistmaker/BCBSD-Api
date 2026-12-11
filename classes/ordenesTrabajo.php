@@ -43,7 +43,10 @@ function odtContinuacion(?string $valor, int $anio): int
  * Valida y normaliza la orden (lanza ValidacionException). $tipos: tipos de trabajo permitidos (parámetro).
  * $multiple = true al emitir (vehiculos: [ids]); false al editar (fk_vehiculo_id).
  * Devuelve ['vehiculos' => int[], 'tipo' => , 'destino' => , 'emision' => 'Y-m-d H:i:s', 'valido_hasta' => 'Y-m-d',
- *           'responsable_id' => int, 'responsable_cargo' => , 'director_id' => ?int, 'director_cargo' => , 'observaciones' => ].
+ *           'responsable_id' => int, 'responsable_cargo' => , 'director_id' => ?int, 'director_cargo' => , 'observaciones' => ,
+ *           'operador_id' => ?int, 'utilizacion' => ?'Y-m-d'].
+ * Nombres del API -> columnas (las del sistema anterior): orden_tipo_trabajo = orden_tipo, orden_valido_hasta = orden_fecha_validez,
+ * responsable = tecnico_servicios / tecnico_puesto (EMITIDO POR), director = director_administrativo (RECIBIDO POR).
  */
 function odtValidar(object $o, array $tipos, bool $multiple = true): array
 {
@@ -82,6 +85,15 @@ function odtValidar(object $o, array $tipos, bool $multiple = true): array
     if ($hasta < substr($emision, 0, 10)) {
         throw new ValidacionException('"Válido hasta" no puede ser anterior a la fecha de emisión');
     }
+    $utilizacion = trim((string) prop($o, 'orden_fecha_utilizacion', ''));
+    if ($utilizacion !== '') {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $utilizacion) || strtotime($utilizacion) === false) {
+            throw new ValidacionException('Fecha de ingreso a la lavadora inválida');
+        }
+        if ($utilizacion < substr($emision, 0, 10)) {
+            throw new ValidacionException('La fecha de ingreso a la lavadora no puede ser anterior a la emisión');
+        }
+    }
     $texto = fn($v) => trim(preg_replace('/\s+/u', ' ', (string) $v)) ?: null;
     return [
         'vehiculos' => $vehiculos,
@@ -94,6 +106,8 @@ function odtValidar(object $o, array $tipos, bool $multiple = true): array
         'director_id' => prop($o, 'director_id') ? (int) prop($o, 'director_id') : null,
         'director_cargo' => odtTexto(prop($o, 'director_cargo')),
         'observaciones' => $texto(prop($o, 'orden_observaciones')),
+        'operador_id' => prop($o, 'operador_id') ? (int) prop($o, 'operador_id') : null,
+        'utilizacion' => $utilizacion !== '' ? $utilizacion : null,
     ];
 }
 
@@ -114,24 +128,30 @@ function odtSiguienteSerie(Database $db, int $anio, int $continuacion): int
 function odtListar(Database $db, string $donde = '', array $params = [], int $limite = 0): array
 {
     $db->query("SELECT o.orden_id, o.orden_codigo, o.orden_anio, o.orden_serie, o.orden_lote, o.fk_vehiculo_id,
-                       o.orden_tipo_trabajo, o.orden_destino, to_char(o.orden_fecha_emision, 'YYYY-MM-DD HH24:MI') AS orden_fecha_emision,
-                       o.orden_valido_hasta::text AS orden_valido_hasta, o.director_id, o.director_cargo, o.responsable_id, o.responsable_cargo,
-                       o.orden_observaciones, o.orden_estado, o.orden_motivo_anulacion,
+                       o.orden_tipo AS orden_tipo_trabajo, o.orden_destino, to_char(o.orden_fecha_emision, 'YYYY-MM-DD HH24:MI') AS orden_fecha_emision,
+                       to_char(o.orden_fecha_emision, 'YYYY-MM-DD HH24:MI:SS') AS orden_fecha_emision_completa,
+                       o.orden_fecha_validez::text AS orden_valido_hasta, o.orden_fecha_utilizacion::text AS orden_fecha_utilizacion,
+                       o.director_administrativo AS director_id, o.director_cargo, o.tecnico_servicios AS responsable_id, o.tecnico_puesto AS responsable_cargo,
+                       o.operador_id, o.orden_estacion, o.orden_observaciones, o.orden_estado, o.orden_motivo_anulacion,
                        to_char(o.orden_fecha_anulacion, 'YYYY-MM-DD HH24:MI') AS orden_fecha_anulacion,
                        to_char(o.orden_registro, 'YYYY-MM-DD HH24:MI:SS') AS orden_registro,
                        v.vehiculo_sigla, v.vehiculo_placa, v.vehiculo_marca, v.vehiculo_modelo, v.vehiculo_tipo, v.vehiculo_motor, v.vehiculo_chasis,
-                       COALESCE(e.estacion_nombre, d.direccion_nombre) AS vehiculo_unidad,
+                       COALESCE(o.orden_estacion, e.estacion_nombre, d.direccion_nombre) AS vehiculo_unidad,
                        NULLIF(trim(concat_ws(' ', r.persona_apellidos, r.persona_nombres)), '') AS responsable_nombre,
                        r.persona_doc_identidad AS responsable_cc, r.puesto_nombre AS responsable_puesto,
                        NULLIF(trim(concat_ws(' ', di.persona_apellidos, di.persona_nombres)), '') AS director_nombre,
                        di.persona_doc_identidad AS director_cc, di.puesto_nombre AS director_puesto,
+                       NULLIF(trim(concat_ws(' ', op.persona_apellidos, op.persona_nombres)), '') AS operador_nombre,
+                       op.persona_doc_identidad AS operador_cc, op.puesto_nombre AS operador_puesto,
                        u.usuario_login AS usuario, ua.usuario_login AS usuario_anula
                   FROM logistica.tb_ordenestrabajo o
                   JOIN administrativo.tb_vehiculos v ON v.vehiculo_id = o.fk_vehiculo_id
                   LEFT JOIN operaciones.tb_estaciones e ON e.estacion_id = v.fk_estacion_id
                   LEFT JOIN tthh.tb_direcciones d ON d.direccion_id = v.fk_direccion_id
-                  LEFT JOIN tthh.vw_personal_simple r ON r.ppersonal_id = o.responsable_id
-                  LEFT JOIN tthh.vw_personal_simple di ON di.ppersonal_id = o.director_id
+                  LEFT JOIN tthh.vw_personal_simple r ON r.ppersonal_id = o.tecnico_servicios
+                  LEFT JOIN tthh.vw_personal_simple di ON di.ppersonal_id = o.director_administrativo
+                  LEFT JOIN LATERAL (SELECT c.persona_apellidos, c.persona_nombres, c.persona_doc_identidad, c.puesto_nombre
+                                       FROM tthh.vw_conductores c WHERE c.conductor_id = o.operador_id ORDER BY c.ppersonal_id DESC LIMIT 1) op ON true
                   LEFT JOIN admin.tb_usuarios u ON u.usuario_id = o.fk_usuario_id
                   LEFT JOIN admin.tb_usuarios ua ON ua.usuario_id = o.fk_usuario_anula
                  WHERE TRUE $donde
@@ -153,4 +173,24 @@ function odtVehiculos(Database $db): array
                  WHERE upper(COALESCE(v.vehiculo_estado, 'ACTIVO')) NOT IN ('INACTIVO', 'BAJA', 'ELIMINADO', 'DADO DE BAJA')
                  ORDER BY COALESCE(e.estacion_nombre, d.direccion_nombre) NULLS LAST, v.vehiculo_sigla, v.vehiculo_placa");
     return $db->resultset();
+}
+
+/** "MIÉRCOLES, 03 DE JUNIO DE 2026 - 08:13:00" (con hora si $fecha la trae), como el impreso del sistema anterior */
+function odtFechaLarga(?string $fecha): string
+{
+    if (!$fecha || ($t = strtotime($fecha)) === false) {
+        return '';
+    }
+    $dias = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
+    $meses = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+    $texto = $dias[(int) date('w', $t)] . ', ' . date('d', $t) . ' DE ' . $meses[(int) date('n', $t) - 1] . ' DE ' . date('Y', $t);
+    return strlen(trim($fecha)) > 10 ? $texto . ' - ' . date('H:i:s', $t) : $texto;
+}
+
+/** Cargo de quien recibe (director): su cargo guardado, o su puesto con el complemento del parámetro ODT_DIRECTOR_CARGO_COMPLEMENTO */
+function odtCargoDirector(?string $puesto, ?string $complemento): string
+{
+    $puesto = trim((string) $puesto);
+    $complemento = trim((string) $complemento);
+    return $complemento === '' ? $puesto : ($puesto === '' ? $complemento : "$puesto - $complemento");
 }
