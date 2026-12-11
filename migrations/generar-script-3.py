@@ -79,9 +79,10 @@ secciones = [
      leer('migrations/operadores/01-operadores.sql')),
     ("7. USUARIOS Y PERFILES (privilegios por perfil, menú de administración, claves)",
      leer('migrations/admin/01-usuarios-perfiles.sql')),
-    ("8. PETICIÓN DE MATERIALES Y RESUMEN GERENCIAL (servicios generales)",
+    ("8. PETICIÓN DE MATERIALES, RESUMEN GERENCIAL Y ÓRDENES DE TRABAJO (servicios generales)",
      leer('migrations/servicios-generales/01-peticion-materiales.sql') + '\n' +
-     leer('migrations/servicios-generales/02-resumen-gerencial.sql')),
+     leer('migrations/servicios-generales/02-resumen-gerencial.sql') + '\n' +
+     leer('migrations/servicios-generales/03-ordenes-trabajo.sql')),
     ("9. REVISIÓN: borrado lógico de documentos de archivo",
      leer('migrations/revision/01-borrado-logico.sql')),
     ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística, privilegios, auxilio e incendio, formato impreso, unidades y jornadas",

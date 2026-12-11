@@ -1,0 +1,28 @@
+{{anulada_html}}
+<div class="title-single" style="text-align:center;margin:2mm 0 1mm;">{{institucion}}</div>
+<div class="title-single" style="text-align:center;margin-bottom:5mm;">ORDEN DE TRABAJO N.º {{numero}} &nbsp;&nbsp; <span style="color:#bf0411;">{{codigo}}</span></div>
+<table class="t">
+    <tr><th colspan="4" class="bloque">DATOS DE LA UNIDAD</th></tr>
+    <tr><td class="lbl">UNIDAD</td><td class="val">{{sigla}}</td><td class="lbl">PLACA</td><td class="val">{{placa}}</td></tr>
+    <tr><td class="lbl">MARCA / MODELO</td><td class="val">{{marca_modelo}}</td><td class="lbl">TIPO</td><td class="val">{{tipo_vehiculo}}</td></tr>
+    <tr><td class="lbl">MOTOR</td><td class="val">{{motor}}</td><td class="lbl">CHASIS</td><td class="val">{{chasis}}</td></tr>
+    <tr><td class="lbl">ESTACIÓN / ÁREA</td><td colspan="3">{{unidad}}</td></tr>
+</table>
+<table class="t" style="margin-top:4mm;">
+    <tr><th colspan="4" class="bloque">TRABAJO AUTORIZADO</th></tr>
+    <tr><td class="lbl">TIPO DE TRABAJO</td><td colspan="3"><b>{{tipo_trabajo}}</b></td></tr>
+    <tr><td class="lbl">DESTINO</td><td colspan="3">{{destino}}</td></tr>
+    <tr><td class="lbl">FECHA DE EMISIÓN</td><td class="val">{{fecha_emision}}</td><td class="lbl">VÁLIDO HASTA</td><td class="val">{{valido_hasta}}</td></tr>
+</table>
+{{observaciones_html}}
+<div class="texto" style="margin-top:5mm;">Se autoriza la ejecución del trabajo detallado sobre la unidad indicada. La presente orden es válida
+    únicamente hasta la fecha señalada y debe ser presentada en el destino junto con la unidad.</div>
+<table style="width:100%;margin-top:22mm;">
+    <tr>
+        <td style="width:50%;"><div class="firma">______________________________<br>{{responsable_nombre}}<br><b>{{responsable_cargo}}</b><br><b>RESPONSABLE</b></div></td>
+        <td style="width:50%;"><div class="firma">______________________________<br>{{director_nombre}}<br><b>{{director_cargo}}</b><br><b>AUTORIZA</b></div></td>
+    </tr>
+</table>
+<table style="width:100%;margin-top:14mm;">
+    <tr><td style="width:100%;"><div class="firma">______________________________<br><b>RECIBIDO EN EL DESTINO (firma, sello y fecha)</b></div></td></tr>
+</table>

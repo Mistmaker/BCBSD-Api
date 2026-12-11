@@ -84,6 +84,8 @@ BEGIN
         ('ADM_MOVILIZACION_CREAR', 'Dir. Administrativa', 'Gestión', 11, NULL, NULL, '{Ordenes de movilización}'),
         ('ADM_COMBUSTIBLE', 'Dir. Administrativa', 'Gestión', 20, 'Órdenes de combustible', 'Órdenes de combustible', '{Ordenes de combustible}'),
         ('ADM_COMBUSTIBLE_CREAR', 'Dir. Administrativa', 'Gestión', 21, NULL, NULL, '{Ordenes de combustible}'),
+        ('ADM_ORDENES_TRABAJO', 'Dir. Administrativa', 'Gestión', 25, 'Órdenes de trabajo', NULL, '{Servicios generales}'),
+        ('ADM_ORDEN_TRABAJO_GESTIONAR', 'Dir. Administrativa', 'Gestión', 26, NULL, NULL, '{Servicios generales}'),
         ('MANT_ORDENES', 'Dir. Administrativa', 'Gestión', 30, 'Órdenes de mantenimiento', 'Órdenes de mantenimiento', '{Mantenimiento vehicular}'),
         ('MANT_ORDEN_CREAR', 'Dir. Administrativa', 'Gestión', 31, NULL, NULL, '{Mantenimiento vehicular}'),
         ('MANT_ORDEN_RECIBIR', 'Dir. Administrativa', 'Gestión', 32, NULL, NULL, '{Mantenimiento vehicular}'),
