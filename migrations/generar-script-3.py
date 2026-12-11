@@ -24,6 +24,10 @@ DO $importacion$
 DECLARE
     -- >>> EDITE ESTA LÍNEA con los datos de la base del sistema anterior (db_cbsd). Si la deja con CAMBIAR, se omite.
     conexion text := 'dbname=db_cbsd host=localhost port=5432 user=postgres password=CAMBIAR';
+    -- >>> true = personas, personal, puestos y asignaciones quedan IGUAL al sistema anterior (sobrescribe por id, como
+    --     script-2.sql; no borra). Úselo si el diagnóstico (herramientas/diagnostico-importacion-personal.sql) muestra diferencias.
+    replicar_personal boolean := false;
+    filas integer;
     antes_ordenes integer;
     antes_informes integer;
     total_ordenes integer;
