@@ -791,6 +791,353 @@ ON CONFLICT DO NOTHING;
 
 PERFORM setval(pg_get_serial_sequence('tthh.tb_personal_puestos', 'ppersonal_id'), (SELECT MAX(ppersonal_id) FROM tthh.tb_personal_puestos));
 
+-- MODO RÉPLICA (variable replicar_personal = true en script-3.sql): personas, personal, puestos y asignaciones quedan IGUAL
+-- al sistema anterior, como cuando script-2.sql borraba y volvía a importar esas tablas, pero sin borrar nada:
+--   1. cada fila con el id del sistema anterior se sobrescribe con sus valores (corrige lo importado con el script.sql
+--      anterior, que no copiaba persona_id ni personal_id y dejaba el personal apuntando a otras personas);
+--   2. las fichas de personal que no existen en el sistema anterior y repiten la cédula de una que sí existe (copias del
+--      script.sql anterior) quedan en estado DUPLICADO, con sus asignaciones: no aparecen en ningún selector.
+IF replicar_personal THEN
+    UPDATE resources.tb_personas n
+       SET persona_tipo_doc = t.persona_tipo_doc,
+           persona_doc_identidad = t.persona_doc_identidad,
+           persona_nombres = t.persona_nombres,
+           persona_apellidos = t.persona_apellidos,
+           persona_sexo = t.persona_sexo,
+           persona_imagen = t.persona_imagen,
+           persona_direccion = t.persona_direccion,
+           persona_telefono = t.persona_telefono,
+           persona_correo = t.persona_correo,
+           persona_fingreso = t.persona_fingreso,
+           fk_usuario_id = t.fk_usuario_id,
+           persona_fnacimiento = t.persona_fnacimiento,
+           persona_nacionalidad = t.persona_nacionalidad,
+           persona_celular = t.persona_celular,
+           persona_estadocivil = t.persona_estadocivil,
+           persona_tiposangre = t.persona_tiposangre,
+           fk_parroquia_id = t.fk_parroquia_id,
+           persona_estatura = t.persona_estatura,
+           persona_peso = t.persona_peso,
+           persona_acerca = t.persona_acerca,
+           persona_destrezas = t.persona_destrezas,
+           persona_alergias = t.persona_alergias,
+           persona_discapacidad = t.persona_discapacidad,
+           persona_lugarnacimiento = t.persona_lugarnacimiento,
+           persona_etnia = t.persona_etnia,
+           persona_senialesparticulares = t.persona_senialesparticulares,
+           fk_conyugeue_id = t.fk_conyugeue_id,
+           persona_principal = t.persona_principal,
+           persona_secundaria = t.persona_secundaria,
+           persona_no_casa = t.persona_no_casa,
+           persona_referencia = t.persona_referencia,
+           persona_barrio_ciudadela = t.persona_barrio_ciudadela,
+           persona_barrio_sector = t.persona_barrio_sector,
+           persona_titulo = t.persona_titulo,
+           persona_anexo_cedula = t.persona_anexo_cedula,
+           persona_anexo_votacion = t.persona_anexo_votacion,
+           persona_cemergencia_nombre = t.persona_cemergencia_nombre,
+           persona_cemergencia_parentesco = t.persona_cemergencia_parentesco,
+           persona_cemergencia_direccion = t.persona_cemergencia_direccion,
+           persona_cemergencia_telefono = t.persona_cemergencia_telefono,
+           persona_discapacidad_tiene = t.persona_discapacidad_tiene,
+           persona_discapacidad_tipo = t.persona_discapacidad_tipo,
+           persona_discapacidad_porcentaje = t.persona_discapacidad_porcentaje,
+           persona_discapacidad_conadis = t.persona_discapacidad_conadis,
+           persona_discapacidad_conadis_numero = t.persona_discapacidad_conadis_numero,
+           persona_enfermedad_cronica = t.persona_enfermedad_cronica,
+           persona_enfermedad_cronica_describa = t.persona_enfermedad_cronica_describa
+      FROM dblink('legacy', $$
+        SELECT
+        persona_id,
+        persona_tipo_doc,
+        persona_doc_identidad,
+        persona_nombres,
+        persona_apellidos,
+        persona_sexo,
+        persona_imagen,
+        persona_direccion,
+        persona_telefono,
+        persona_correo,
+        persona_fingreso,
+        fk_usuario_id,
+        persona_fnacimiento,
+        persona_nacionalidad,
+        persona_celular,
+        persona_estadocivil,
+        persona_tiposangre,
+        fk_parroquia_id,
+        persona_estatura,
+        persona_peso,
+        persona_acerca,
+        persona_destrezas,
+        persona_alergias,
+        persona_discapacidad,
+        persona_lugarnacimiento,
+        persona_etnia,
+        persona_senialesparticulares,
+        fk_conyugeue_id,
+        persona_principal,
+        persona_secundaria,
+        persona_no_casa,
+        persona_referencia,
+        persona_barrio_ciudadela,
+        persona_barrio_sector,
+        persona_titulo,
+        persona_anexo_cedula,
+        persona_anexo_votacion,
+        persona_cemergencia_nombre,
+        persona_cemergencia_parentesco,
+        persona_cemergencia_direccion,
+        persona_cemergencia_telefono,
+        persona_discapacidad_tiene,
+        persona_discapacidad_tipo,
+        persona_discapacidad_porcentaje,
+        persona_discapacidad_conadis,
+        persona_discapacidad_conadis_numero,
+        persona_enfermedad_cronica,
+        persona_enfermedad_cronica_describa
+        FROM resources.tb_personas
+      $$) AS t (
+        persona_id integer,
+    persona_tipo_doc text,
+    persona_doc_identidad text,
+    persona_nombres text,
+    persona_apellidos text,
+    persona_sexo text,
+    persona_imagen text,
+    persona_direccion text,
+    persona_telefono text,
+    persona_correo text,
+    persona_fingreso timestamp,
+    fk_usuario_id integer,
+    persona_fnacimiento date,
+    persona_nacionalidad text,
+    persona_celular text,
+    persona_estadocivil text,
+    persona_tiposangre text,
+    fk_parroquia_id integer,
+    persona_estatura text,
+    persona_peso text,
+    persona_acerca text,
+    persona_destrezas text,
+    persona_alergias text,
+    persona_discapacidad text,
+    persona_lugarnacimiento text,
+    persona_etnia text,
+    persona_senialesparticulares text,
+    fk_conyugeue_id integer,
+    persona_principal text,
+    persona_secundaria text,
+    persona_no_casa text,
+    persona_referencia text,
+    persona_barrio_ciudadela text,
+    persona_barrio_sector text,
+    persona_titulo text,
+    persona_anexo_cedula text,
+    persona_anexo_votacion text,
+    persona_cemergencia_nombre text,
+    persona_cemergencia_parentesco text,
+    persona_cemergencia_direccion text,
+    persona_cemergencia_telefono text,
+    persona_discapacidad_tiene text,
+    persona_discapacidad_tipo text,
+    persona_discapacidad_porcentaje text,
+    persona_discapacidad_conadis text,
+    persona_discapacidad_conadis_numero text,
+    persona_enfermedad_cronica text,
+    persona_enfermedad_cronica_describa text
+      )
+     WHERE n.persona_id = t.persona_id
+       AND ROW(n.persona_tipo_doc, n.persona_doc_identidad, n.persona_nombres, n.persona_apellidos, n.persona_sexo, n.persona_imagen, n.persona_direccion, n.persona_telefono, n.persona_correo, n.persona_fingreso, n.fk_usuario_id, n.persona_fnacimiento, n.persona_nacionalidad, n.persona_celular, n.persona_estadocivil, n.persona_tiposangre, n.fk_parroquia_id, n.persona_estatura, n.persona_peso, n.persona_acerca, n.persona_destrezas, n.persona_alergias, n.persona_discapacidad, n.persona_lugarnacimiento, n.persona_etnia, n.persona_senialesparticulares, n.fk_conyugeue_id, n.persona_principal, n.persona_secundaria, n.persona_no_casa, n.persona_referencia, n.persona_barrio_ciudadela, n.persona_barrio_sector, n.persona_titulo, n.persona_anexo_cedula, n.persona_anexo_votacion, n.persona_cemergencia_nombre, n.persona_cemergencia_parentesco, n.persona_cemergencia_direccion, n.persona_cemergencia_telefono, n.persona_discapacidad_tiene, n.persona_discapacidad_tipo, n.persona_discapacidad_porcentaje, n.persona_discapacidad_conadis, n.persona_discapacidad_conadis_numero, n.persona_enfermedad_cronica, n.persona_enfermedad_cronica_describa) IS DISTINCT FROM ROW(t.persona_tipo_doc, t.persona_doc_identidad, t.persona_nombres, t.persona_apellidos, t.persona_sexo, t.persona_imagen, t.persona_direccion, t.persona_telefono, t.persona_correo, t.persona_fingreso, t.fk_usuario_id, t.persona_fnacimiento, t.persona_nacionalidad, t.persona_celular, t.persona_estadocivil, t.persona_tiposangre, t.fk_parroquia_id, t.persona_estatura, t.persona_peso, t.persona_acerca, t.persona_destrezas, t.persona_alergias, t.persona_discapacidad, t.persona_lugarnacimiento, t.persona_etnia, t.persona_senialesparticulares, t.fk_conyugeue_id, t.persona_principal, t.persona_secundaria, t.persona_no_casa, t.persona_referencia, t.persona_barrio_ciudadela, t.persona_barrio_sector, t.persona_titulo, t.persona_anexo_cedula, t.persona_anexo_votacion, t.persona_cemergencia_nombre, t.persona_cemergencia_parentesco, t.persona_cemergencia_direccion, t.persona_cemergencia_telefono, t.persona_discapacidad_tiene, t.persona_discapacidad_tipo, t.persona_discapacidad_porcentaje, t.persona_discapacidad_conadis, t.persona_discapacidad_conadis_numero, t.persona_enfermedad_cronica, t.persona_enfermedad_cronica_describa);
+    GET DIAGNOSTICS filas = ROW_COUNT;
+    RAISE NOTICE 'Réplica: Personas corregidas con los valores del sistema anterior: %', filas;
+
+    UPDATE tthh.tb_personal n
+       SET personal_registro = t.personal_registro,
+           personal_estado = t.personal_estado,
+           fk_usuario_id = t.fk_usuario_id,
+           fk_persona_id = t.fk_persona_id,
+           fk_estacion_id = t.fk_estacion_id,
+           personal_contrasenia = t.personal_contrasenia,
+           personal_cambiar_pass = t.personal_cambiar_pass,
+           personal_notificar_acceso_exitoso = t.personal_notificar_acceso_exitoso,
+           personal_notificar_acceso_fallido = t.personal_notificar_acceso_fallido,
+           personal_notificar_cambios_perfil = t.personal_notificar_cambios_perfil,
+           personal_notificar_permisos = t.personal_notificar_permisos,
+           personal_notificar_eventos = t.personal_notificar_eventos,
+           personal_correo_institucional = t.personal_correo_institucional,
+           biometrico_id = t.biometrico_id,
+           fk_jornada_id = t.fk_jornada_id
+      FROM dblink('legacy', $$
+        SELECT
+        personal_id,
+        personal_registro,
+        personal_estado,
+        fk_usuario_id,
+        fk_persona_id,
+        fk_estacion_id,
+        personal_contrasenia,
+        personal_cambiar_pass,
+        personal_notificar_acceso_exitoso,
+        personal_notificar_acceso_fallido,
+        personal_notificar_cambios_perfil,
+        personal_notificar_permisos,
+        personal_notificar_eventos,
+        personal_correo_institucional,
+        biometrico_id,
+        fk_jornada_id
+        FROM tthh.tb_personal
+      $$) AS t (
+        personal_id integer,
+    personal_registro timestamp,
+    personal_estado text,
+    fk_usuario_id integer,
+    fk_persona_id integer,
+    fk_estacion_id integer,
+    personal_contrasenia text,
+    personal_cambiar_pass text,
+    personal_notificar_acceso_exitoso boolean,
+    personal_notificar_acceso_fallido boolean,
+    personal_notificar_cambios_perfil boolean,
+    personal_notificar_permisos boolean,
+    personal_notificar_eventos boolean,
+    personal_correo_institucional text,
+    biometrico_id integer,
+    fk_jornada_id integer
+      )
+     WHERE n.personal_id = t.personal_id
+       AND ROW(n.personal_registro, n.personal_estado, n.fk_usuario_id, n.fk_persona_id, n.fk_estacion_id, n.personal_contrasenia, n.personal_cambiar_pass, n.personal_notificar_acceso_exitoso, n.personal_notificar_acceso_fallido, n.personal_notificar_cambios_perfil, n.personal_notificar_permisos, n.personal_notificar_eventos, n.personal_correo_institucional, n.biometrico_id, n.fk_jornada_id) IS DISTINCT FROM ROW(t.personal_registro, t.personal_estado, t.fk_usuario_id, t.fk_persona_id, t.fk_estacion_id, t.personal_contrasenia, t.personal_cambiar_pass, t.personal_notificar_acceso_exitoso, t.personal_notificar_acceso_fallido, t.personal_notificar_cambios_perfil, t.personal_notificar_permisos, t.personal_notificar_eventos, t.personal_correo_institucional, t.biometrico_id, t.fk_jornada_id);
+    GET DIAGNOSTICS filas = ROW_COUNT;
+    RAISE NOTICE 'Réplica: Fichas de personal corregidas con los valores del sistema anterior: %', filas;
+
+    UPDATE tthh.tb_puestos n
+       SET puesto_registro = t.puesto_registro,
+           puesto_estado = t.puesto_estado,
+           fk_usuario_id = t.fk_usuario_id,
+           puesto_departamento = t.puesto_departamento,
+           puesto_nombre = t.puesto_nombre,
+           fk_direccion_id = t.fk_direccion_id,
+           puesto_remuneracion = t.puesto_remuneracion,
+           puesto_direccion = t.puesto_direccion,
+           puesto_grado = t.puesto_grado,
+           puesto_modalidad = t.puesto_modalidad,
+           puesto_fecha_creacion = t.puesto_fecha_creacion,
+           puesto_baselegal = t.puesto_baselegal,
+           puesto_partida = t.puesto_partida,
+           fk_grupo_id = t.fk_grupo_id
+      FROM dblink('legacy', $$
+        SELECT
+        puesto_id,
+        puesto_registro,
+        puesto_estado,
+        fk_usuario_id,
+        puesto_departamento,
+        puesto_nombre,
+        fk_direccion_id,
+        puesto_remuneracion,
+        puesto_direccion,
+        puesto_grado,
+        puesto_modalidad,
+        puesto_fecha_creacion,
+        puesto_baselegal,
+        puesto_partida,
+        fk_grupo_id
+        FROM tthh.tb_puestos
+      $$) AS t (
+        puesto_id integer,
+    puesto_registro timestamp,
+    puesto_estado text,
+    fk_usuario_id integer,
+    puesto_departamento text,
+    puesto_nombre text,
+    fk_direccion_id integer,
+    puesto_remuneracion numeric(10,2),
+    puesto_direccion text,
+    puesto_grado integer,
+    puesto_modalidad text,
+    puesto_fecha_creacion date,
+    puesto_baselegal text,
+    puesto_partida text,
+    fk_grupo_id integer
+      )
+     WHERE n.puesto_id = t.puesto_id
+       AND ROW(n.puesto_registro, n.puesto_estado, n.fk_usuario_id, n.puesto_departamento, n.puesto_nombre, n.fk_direccion_id, n.puesto_remuneracion, n.puesto_direccion, n.puesto_grado, n.puesto_modalidad, n.puesto_fecha_creacion, n.puesto_baselegal, n.puesto_partida, n.fk_grupo_id) IS DISTINCT FROM ROW(t.puesto_registro, t.puesto_estado, t.fk_usuario_id, t.puesto_departamento, t.puesto_nombre, t.fk_direccion_id, t.puesto_remuneracion, t.puesto_direccion, t.puesto_grado, t.puesto_modalidad, t.puesto_fecha_creacion, t.puesto_baselegal, t.puesto_partida, t.fk_grupo_id);
+    GET DIAGNOSTICS filas = ROW_COUNT;
+    RAISE NOTICE 'Réplica: Puestos corregidas con los valores del sistema anterior: %', filas;
+
+    UPDATE tthh.tb_personal_puestos n
+       SET ppersonal_registro = t.ppersonal_registro,
+           ppersonal_estado = t.ppersonal_estado,
+           fk_usuario_id = t.fk_usuario_id,
+           fk_personal_id = t.fk_personal_id,
+           fk_puesto_id = t.fk_puesto_id,
+           personal_definicion = t.personal_definicion,
+           personal_contrato = t.personal_contrato,
+           personal_fecha_ingreso = t.personal_fecha_ingreso,
+           personal_fecha_salida = t.personal_fecha_salida,
+           personal_fecha_registro = t.personal_fecha_registro,
+           personal_motivo_salida = t.personal_motivo_salida,
+           personal_observacion = t.personal_observacion,
+           personal_baselegal = t.personal_baselegal,
+           personal_regimen_laboral = t.personal_regimen_laboral
+      FROM dblink('legacy', $$
+        SELECT
+        ppersonal_id,
+        ppersonal_registro,
+        ppersonal_estado,
+        fk_usuario_id,
+        fk_personal_id,
+        fk_puesto_id,
+        personal_definicion,
+        personal_contrato,
+        personal_fecha_ingreso,
+        personal_fecha_salida,
+        personal_fecha_registro,
+        personal_motivo_salida,
+        personal_observacion,
+        personal_baselegal,
+        personal_regimen_laboral
+        FROM tthh.tb_personal_puestos
+      $$) AS t (
+        ppersonal_id integer,
+    ppersonal_registro timestamp,
+    ppersonal_estado text,
+    fk_usuario_id integer,
+    fk_personal_id integer,
+    fk_puesto_id integer,
+    personal_definicion text,
+    personal_contrato text,
+    personal_fecha_ingreso date,
+    personal_fecha_salida date,
+    personal_fecha_registro date,
+    personal_motivo_salida text,
+    personal_observacion text,
+    personal_baselegal text,
+    personal_regimen_laboral text
+      )
+     WHERE n.ppersonal_id = t.ppersonal_id
+       AND ROW(n.ppersonal_registro, n.ppersonal_estado, n.fk_usuario_id, n.fk_personal_id, n.fk_puesto_id, n.personal_definicion, n.personal_contrato, n.personal_fecha_ingreso, n.personal_fecha_salida, n.personal_fecha_registro, n.personal_motivo_salida, n.personal_observacion, n.personal_baselegal, n.personal_regimen_laboral) IS DISTINCT FROM ROW(t.ppersonal_registro, t.ppersonal_estado, t.fk_usuario_id, t.fk_personal_id, t.fk_puesto_id, t.personal_definicion, t.personal_contrato, t.personal_fecha_ingreso, t.personal_fecha_salida, t.personal_fecha_registro, t.personal_motivo_salida, t.personal_observacion, t.personal_baselegal, t.personal_regimen_laboral);
+    GET DIAGNOSTICS filas = ROW_COUNT;
+    RAISE NOTICE 'Réplica: Asignaciones de puesto corregidas con los valores del sistema anterior: %', filas;
+
+    -- Copias: fichas que no están en el sistema anterior y cuya cédula ya tiene una ficha que sí está
+    CREATE TEMP TABLE IF NOT EXISTS tmp_replica_personal_ids (personal_id integer PRIMARY KEY) ON COMMIT DROP;
+    INSERT INTO tmp_replica_personal_ids
+    SELECT personal_id FROM dblink('legacy', $$ SELECT personal_id FROM tthh.tb_personal $$) AS t (personal_id integer) ON CONFLICT DO NOTHING;
+    UPDATE tthh.tb_personal n SET personal_estado = 'DUPLICADO'
+      FROM resources.tb_personas pe
+     WHERE pe.persona_id = n.fk_persona_id AND COALESCE(n.personal_estado, '') <> 'DUPLICADO'
+       AND NOT EXISTS (SELECT 1 FROM tmp_replica_personal_ids x WHERE x.personal_id = n.personal_id)
+       AND EXISTS (SELECT 1 FROM tthh.tb_personal o JOIN resources.tb_personas po ON po.persona_id = o.fk_persona_id
+                     JOIN tmp_replica_personal_ids x ON x.personal_id = o.personal_id
+                    WHERE o.personal_id <> n.personal_id AND upper(trim(po.persona_doc_identidad)) = upper(trim(pe.persona_doc_identidad)));
+    GET DIAGNOSTICS filas = ROW_COUNT;
+    UPDATE tthh.tb_personal_puestos pp SET ppersonal_estado = 'DUPLICADO'
+      FROM tthh.tb_personal n
+     WHERE n.personal_id = pp.fk_personal_id AND n.personal_estado = 'DUPLICADO' AND COALESCE(pp.ppersonal_estado, '') <> 'DUPLICADO';
+    RAISE NOTICE 'Réplica: fichas de personal copiadas por el script anterior, marcadas DUPLICADO (no salen en los selectores): %', filas;
+END IF;
+
 -- Estados del personal al día con el sistema anterior: lo ya importado no se repite (ON CONFLICT DO NOTHING), así que
 -- quien salió o cambió de puesto después de la primera importación seguía EN FUNCIONES. Solo se actualiza la fila que es
 -- la misma en ambas bases (mismo id y misma persona / mismo funcionario); no se borra nada.
@@ -819,7 +1166,12 @@ UPDATE tthh.tb_personal_puestos n
    AND (n.ppersonal_estado, n.personal_fecha_salida, n.personal_motivo_salida)
        IS DISTINCT FROM (t.ppersonal_estado, t.personal_fecha_salida, t.personal_motivo_salida);
 
--- Filas con el mismo id pero otra persona (la base nueva ya tenía datos propios): no se tocan; se avisan para revisarlas
+-- Filas con el mismo id pero otra persona (la base nueva ya tenía datos propios, p. ej. importados con el script.sql anterior,
+-- que no copiaba persona_id): no se tocan; se avisan. Revisar con herramientas/diagnostico-importacion-personal.sql
+RAISE NOTICE 'Personas: con el mismo id y otra cédula que en db_cbsd: %.',
+    (SELECT count(*) FROM resources.tb_personas n
+       JOIN dblink('legacy', $$ SELECT persona_id, persona_doc_identidad FROM resources.tb_personas $$) AS t (persona_id integer, cedula text)
+         ON t.persona_id = n.persona_id AND upper(trim(t.cedula)) IS DISTINCT FROM upper(trim(n.persona_doc_identidad)));
 RAISE NOTICE 'Personal: fichas con el mismo id y otra persona que en db_cbsd: %; asignaciones de puesto con el mismo id y otro funcionario o puesto: %.',
     (SELECT count(*) FROM tthh.tb_personal n
        JOIN dblink('legacy', $$ SELECT personal_id, fk_persona_id FROM tthh.tb_personal $$) AS t (personal_id integer, fk_persona_id integer)
