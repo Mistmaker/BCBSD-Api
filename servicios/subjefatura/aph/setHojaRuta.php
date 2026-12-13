@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../../classes/auth.php';
 $auth = requireAuth();
 require_once __DIR__ . '/../../../classes/api.php';
+require_once __DIR__ . '/../../../classes/identificacion.php';
 // Hojas de ruta APH: privilegio SBJ_APH_HOJAS (Subjefatura > Atención prehospitalaria)
 (function () {
     $db = new Database();
@@ -70,6 +71,13 @@ try {
     $request = json_decode($postdata);
     if (!$request) {
         jsonResponse(['error' => 'Datos JSON inválidos'], 400);
+    }
+    // Cédula del paciente: opcional (puede no portarla), pero si se ingresa debe ser una cédula, RUC o pasaporte válido
+    foreach ((array) prop($request, 'pacientes', []) as $i => $paciente) {
+        if ($error = idError(prop($paciente, 'aph_hojaruta_paciente_cedula'), null)) {
+            jsonResponse(['error' => 'Identificación no válida', 'msg' => 'Identificación del paciente ' . ($i + 1) . ": $error"], 422);
+        }
+        $paciente->aph_hojaruta_paciente_cedula = idLimpiar(prop($paciente, 'aph_hojaruta_paciente_cedula')) ?: null;
     }
 
     $database = new Database();

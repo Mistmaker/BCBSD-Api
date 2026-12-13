@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../../classes/auth.php';
 $auth = requireAuth();
 require_once __DIR__ . '/../../../classes/api.php';
 require_once __DIR__ . '/../../../classes/mantenimiento.php';
+require_once __DIR__ . '/../../../classes/identificacion.php';
 // POST -> crea un contrato; PUT (con contrato_id) -> lo actualiza.
 // Cuerpo: { contrato_codigo, contrato_nombre_corto, contrato_tipo, contrato_objeto, contrato_fecha_inicio, contrato_fecha_fin, contrato_taller, contrato_ruc,
 //           contrato_representante_legal, administrador_contrato, contrato_monto, contrato_estado,
@@ -53,6 +54,7 @@ try {
     $db = new Database();
     requirePermiso($db, 'MANT_CONTRATO_GESTIONAR');
     $tipos = mantLista(parametro($db, 'MANT_TIPOS_CONTRATO', 'GENERAL|VIGENCIA TECNOLÓGICA'));
+    $ruc = idValidar(prop($c, 'contrato_ruc'), 'RUC', 'RUC del contratista', false, ['RUC'], idVerificarSociedades($db));
     $tipo = prop($c, 'contrato_tipo', 'GENERAL');
     if (!in_array($tipo, $tipos, true)) {
         throw new ValidacionException('Tipo de contrato inválido');
@@ -80,7 +82,7 @@ try {
     $db->bind(':inicio', $inicio);
     $db->bind(':fin', $fin);
     $db->bind(':taller', mb_strtoupper(trim($c->contrato_taller)));
-    $db->bind(':ruc', prop($c, 'contrato_ruc'));
+    $db->bind(':ruc', $ruc);
     $db->bind(':rep', prop($c, 'contrato_representante_legal') ? mb_strtoupper(trim($c->contrato_representante_legal)) : null);
     $db->bind(':adm', prop($c, 'administrador_contrato') ? (int) $c->administrador_contrato : null);
     $db->bind(':monto', (string) $monto);

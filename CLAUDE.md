@@ -44,6 +44,8 @@ en Administración > Usuarios > Privilegios:
 - Todo endpoint empieza con `require_once .../classes/auth.php; $auth = requireAuth();` (`tests/EndpointsProtegidosTest.php`).
 - Usuario de la sesión: `authUsuarioId()` (nunca un id enviado por el cliente).
 - Errores de validación: `throw new ValidacionException('mensaje')` -> 422; `apiError()` para el resto.
+- Cédula, RUC y pasaporte: siempre con `classes/identificacion.php` (`idValidar()`, `idError()`); nunca aceptar un número sin
+  validar. RUC de sociedades según el parámetro `ID_RUC_VERIFICAR_SOCIEDADES` (`idVerificarSociedades($db)`).
 
 ## Documentos subidos
 

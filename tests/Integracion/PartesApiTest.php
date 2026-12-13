@@ -169,6 +169,13 @@ final class PartesApiTest extends TestCase
         [$st] = $this->api('POST', 'operaciones/setParte.php', $this->parte(), 9803); // sin OPE_PARTE_REGISTRAR
         $this->assertSame(403, $st);
 
+        // Identificación de la víctima: cédula ecuatoriana válida (no consume número)
+        $invalida = $this->parte(['victimas' => [['parte_victima_nombres' => 'Cordoba Jessica', 'parte_victima_tipo_identificacion' => 'Cédula',
+            'parte_victima_identificacion' => '1712345670']]]);
+        [$st, $r] = $this->api('POST', 'operaciones/setParte.php', $invalida);
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('Identificación de la víctima (fila 1)', $r['msg']);
+
         [$st, $r, $t] = $this->api('POST', 'operaciones/setParte.php', $this->parte());
         $this->assertSame(201, $st, $t);
         $this->assertMatchesRegularExpression('/^[A-Z0-9]+-PA-T98-2025-0001$/', $r['parte_numero']);

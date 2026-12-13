@@ -124,6 +124,8 @@ SELECT (SELECT persona_id FROM resources.tb_personas WHERE persona_doc_identidad
 """),
     ("12.1 GESTIÓN DOCUMENTAL (fase 1): organigrama, tipos y numeración, documentos, recorrido, ventanilla, parámetros y privilegios",
      leer('migrations/documental/01-gestion-documental.sql')),
+    ("12.2 IDENTIFICACIÓN ECUATORIANA: parámetro y funciones de validación de cédula y RUC",
+     leer('migrations/admin/05-identificacion.sql')),
     ("13. PARÁMETROS DEL SISTEMA (tipos unificados, historial de cambios y privilegios de la pantalla)",
      leer('migrations/admin/04-parametros.sql')),
     ("14. MENÚ ORDENADO Y AGRUPADO (Panel, Parámetros, Gestión...), privilegio APH y pantallas en desuso",

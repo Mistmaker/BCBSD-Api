@@ -98,15 +98,10 @@ try {
     }
     $tipoDoc = strtoupper((string) prop($u, 'persona_tipo_doc', 'CEDULA'));
     $doc = strtoupper($texto(prop($u, 'persona_doc_identidad', '')));
-    if ($tipoDoc === 'CEDULA' && !operCedulaValida($doc)) {
-        throw new ValidacionException('La cédula no es válida');
-    }
-    if ($tipoDoc === 'PASAPORTE' && !preg_match('/^[A-Z0-9]{5,20}$/', $doc)) {
-        throw new ValidacionException('El pasaporte debe tener de 5 a 20 letras o números');
-    }
     if (!in_array($tipoDoc, ['CEDULA', 'PASAPORTE'], true)) {
         throw new ValidacionException('Tipo de documento inválido');
     }
+    $doc = idValidar($doc, $tipoDoc, 'Documento de identidad', true, ['CEDULA', 'PASAPORTE']);
     $clave = (string) prop($u, 'clave', '');
     if ($error = usrErrorClave($clave, $login)) {
         throw new ValidacionException($error);
