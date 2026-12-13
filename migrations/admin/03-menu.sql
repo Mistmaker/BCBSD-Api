@@ -119,6 +119,8 @@ BEGIN
 
         ('SIS_USUARIOS', 'Administración', 'Usuarios y perfiles', 10, 'Usuarios', NULL, '{Usuarios y perfiles}'),
         ('SIS_PERFILES', 'Administración', 'Usuarios y perfiles', 20, 'Perfiles', NULL, '{Usuarios y perfiles}'),
+        ('SIS_INSTITUCION', 'Administración', 'Parámetros', 5, 'Institución', NULL, '{Parámetros}'),
+        ('SIS_INSTITUCION_EDITAR', 'Administración', 'Parámetros', 6, NULL, NULL, '{Parámetros}'),
         ('SIS_PARAMETROS', 'Administración', 'Parámetros', 10, 'Parámetros', NULL, '{Parámetros}'),
         ('SIS_PARAMETRO_EDITAR', 'Administración', 'Parámetros', 11, NULL, NULL, '{Parámetros}');
 

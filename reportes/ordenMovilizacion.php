@@ -15,22 +15,15 @@ setlocale(LC_TIME, 'spanish');
 // Include Database
 include_once("../classes/dbconfig.php");
 include_once '../classes/database.class.php';
+require_once __DIR__ . '/../classes/marca.php';
 // Include html2pdf
 require_once '../vendor/autoload.php';
 
 $id = htmlentities($_GET['id']);
 $date = strftime("%d de %B del %Y", strtotime(date("m") . '/' . date("d") . '/' . date("Y")));
 
-$globalCbsdData = [
-    'INSTITUTION_FULL_NAME' => 'BENEMÉRITO CUERPO DE BOMBEROS DE SANTO DOMINGO',
-    'sistema_ruc' => '2360003540001',
-    'sistema_direccion' => 'Av. Jacinto Cortez y Jorge Icaza',
-    'sistema_telefono' => '(02) 3959-340',
-    'sistema_correo' => 'info@cbsd.gob.ec',
-    'sistema_sitioweb' => 'https://www.bomberossantodomingo.gob.ec/',
-    'SYSTEM_FACEBOOK_URI' => '/CuerpoDeBomberosSantoDomingo',
-    'SYSTEM_TWITTER_URI' => '@BomberosSD'
-];
+// Datos de la institución (Administración > Institución) y su escudo: classes/marca.php
+$globalCbsdData = marcaDatosReporte(new Database());
 
 $estilos = file_get_contents('recursos/style.css');
 $estilos = str_replace("{{margin_left}}", "10", $estilos); //10mm

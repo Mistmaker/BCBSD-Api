@@ -5289,18 +5289,13 @@ $importacion$;
 
 
 -- ======================================================================================================
--- 12. REGISTRO INICIAL DE LA INSTITUCIÓN Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)
+-- 12. REGISTRO INICIAL DE LA INSTITUCIÓN (genérico) Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)
 -- ======================================================================================================
 INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
                               sistema_telefono, sistema_correo, sistema_sitioweb, sistema_facebook, sistema_twitter)
-SELECT 'CUERPO DE BOMBEROS SANTO DOMINGO', 'CBSD', 'Juntos hacia el crecimiento institucional', 'Santo Domingo',
-       'Av. Jacinto Cortez y Jorge Icaza', '(02) 3959-340', 'info@cbsd.gob.ec', 'http://bomberosantodomingo.gob.ec',
-       '/CuerpoDeBomberosSantoDomingo', '@BomberosSD'
+SELECT 'CUERPO DE BOMBEROS', 'CB', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
  WHERE NOT EXISTS (SELECT 1 FROM admin.tb_sistema);
--- Completar siglas/slogan/redes del registro importado si vinieron vacíos
-UPDATE admin.tb_sistema SET sistema_slogan = COALESCE(sistema_slogan, 'Juntos hacia el crecimiento institucional'),
-                            sistema_facebook = COALESCE(sistema_facebook, '/CuerpoDeBomberosSantoDomingo'),
-                            sistema_twitter = COALESCE(sistema_twitter, '@BomberosSD');
+-- Los datos reales (nombre, siglas, escudo, colores, contacto) se completan en Administración > Institución
 -- Base nueva sin usuarios: perfil Administrador y usuario "admin" (la clave del script anterior; se pide cambiarla al entrar)
 INSERT INTO admin.tb_perfiles (perfil_nombre, perfil_descripcion)
 SELECT 'Administrador', 'Administrador del Sistema'
@@ -5624,6 +5619,61 @@ COMMENT ON FUNCTION resources.fn_ruc_valido(text, boolean) IS 'RUC ecuatoriano v
 
 
 -- ======================================================================================================
+-- 12.3 MARCA INSTITUCIONAL: colores de la interfaz, pie de los reportes y privilegios de Administración > Institución
+-- ======================================================================================================
+-- =============================================================================
+-- MARCA INSTITUCIONAL - re-ejecutable, no cambia datos de la institución
+-- Pantalla Administración > Institución (/adm/institucion): datos de admin.tb_sistema, escudo (DOCS_DIR/institucion/) y
+-- colores de la interfaz. Cada cuerpo de bomberos pone su nombre, siglas, escudo y colores sin tocar el código.
+-- Sin escudo propio, la interfaz y los reportes usan un emblema genérico (classes/marca.php).
+-- =============================================================================
+
+-- 1. Colores de la interfaz y pie de los reportes
+INSERT INTO admin.tb_params (param_key, param_value, param_type, param_name, param_modulo) VALUES
+    ('INST_COLOR_PRIMARIO', '#BF0411', 'COLOR',
+     'Institución: color principal (encabezados de las pantallas, botones destacados e inicio de sesión)', 'INSTITUCION'),
+    ('INST_COLOR_MENU', '#212631', 'COLOR', 'Institución: color de fondo del menú lateral', 'INSTITUCION'),
+    ('INST_REPORTE_PIE_DECORATIVO', 'NO', 'SI_NO',
+     'Institución: mostrar las imágenes decorativas del pie de página en los reportes PDF (las del formato original)', 'INSTITUCION')
+ON CONFLICT (param_key) DO NOTHING;
+
+-- Siglas por defecto genéricas para una base nueva (no cambia el registro existente)
+ALTER TABLE admin.tb_sistema ALTER COLUMN sistema_siglas SET DEFAULT 'CB';
+
+-- 2. Privilegios: Administración > Parámetros
+INSERT INTO admin.tb_submodulos (fk_modulo_id, submodulo_nombre, submodulo_descripcion)
+SELECT m.modulo_id, 'Parámetros', 'Parámetros y configuración del sistema'
+  FROM admin.tb_modulos m
+ WHERE m.modulo_nombre = 'Administración'
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_submodulos s WHERE s.fk_modulo_id = m.modulo_id AND s.submodulo_nombre = 'Parámetros');
+
+INSERT INTO admin.tb_roles (rol_nombre, rol_descripcion, fk_submodulo_id, rol_path, rol_codigo)
+SELECT v.nombre, v.descripcion, s.submodulo_id, v.ruta, v.codigo
+  FROM (VALUES
+        ('Institución', 'Consultar los datos, el escudo y los colores de la institución', '/adm/institucion', 'SIS_INSTITUCION'),
+        ('Editar institución', 'Cambiar los datos, el escudo y los colores de la institución', NULL, 'SIS_INSTITUCION_EDITAR')
+       ) AS v(nombre, descripcion, ruta, codigo)
+  JOIN admin.tb_modulos m ON m.modulo_nombre = 'Administración'
+  JOIN admin.tb_submodulos s ON s.fk_modulo_id = m.modulo_id AND s.submodulo_nombre = 'Parámetros'
+ WHERE NOT EXISTS (SELECT 1 FROM admin.tb_roles r WHERE r.rol_codigo = v.codigo)
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_roles r WHERE v.ruta IS NOT NULL AND r.rol_path = v.ruta);
+
+-- 3. Asignación inicial: administradores, perfil de administrador y quienes ya editan parámetros
+INSERT INTO admin.tb_usuario_rol (fk_usuario_id, fk_rol_id)
+SELECT DISTINCT u.usuario_id, r.rol_id
+  FROM admin.tb_usuarios u JOIN admin.tb_roles r ON r.rol_codigo IN ('SIS_INSTITUCION', 'SIS_INSTITUCION_EDITAR')
+ WHERE (admin.fn_es_administrador(u.usuario_id)
+        OR EXISTS (SELECT 1 FROM admin.tb_usuario_rol ur JOIN admin.tb_roles x ON x.rol_id = ur.fk_rol_id
+                    WHERE ur.fk_usuario_id = u.usuario_id AND x.rol_codigo = 'SIS_PARAMETRO_EDITAR'))
+   AND NOT EXISTS (SELECT 1 FROM admin.tb_usuario_rol x WHERE x.fk_usuario_id = u.usuario_id AND x.fk_rol_id = r.rol_id);
+INSERT INTO admin.tb_perfil_rol (fk_perfil_id, fk_rol_id)
+SELECT p.perfil_id, r.rol_id
+  FROM admin.tb_perfiles p JOIN admin.tb_roles r ON r.rol_codigo IN ('SIS_INSTITUCION', 'SIS_INSTITUCION_EDITAR')
+ WHERE admin.fn_perfil_es_administrador(p.perfil_id)
+ON CONFLICT DO NOTHING;
+
+
+-- ======================================================================================================
 -- 13. PARÁMETROS DEL SISTEMA (tipos unificados, historial de cambios y privilegios de la pantalla)
 -- ======================================================================================================
 -- =============================================================================
@@ -5817,6 +5867,8 @@ BEGIN
 
         ('SIS_USUARIOS', 'Administración', 'Usuarios y perfiles', 10, 'Usuarios', NULL, '{Usuarios y perfiles}'),
         ('SIS_PERFILES', 'Administración', 'Usuarios y perfiles', 20, 'Perfiles', NULL, '{Usuarios y perfiles}'),
+        ('SIS_INSTITUCION', 'Administración', 'Parámetros', 5, 'Institución', NULL, '{Parámetros}'),
+        ('SIS_INSTITUCION_EDITAR', 'Administración', 'Parámetros', 6, NULL, NULL, '{Parámetros}'),
         ('SIS_PARAMETROS', 'Administración', 'Parámetros', 10, 'Parámetros', NULL, '{Parámetros}'),
         ('SIS_PARAMETRO_EDITAR', 'Administración', 'Parámetros', 11, NULL, NULL, '{Parámetros}');
 

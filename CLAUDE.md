@@ -3,6 +3,8 @@
 API del sistema del Cuerpo de Bomberos de Santo Domingo. El front es el repositorio BCBSD-Web (Angular 19 + CoreUI).
 Despliegue en Apache + PHP 8.1+. Debe poder usarlo otro cuerpo de bomberos: lo propio de la institución va en
 `admin.tb_sistema` y en parámetros (`admin.tb_params`), no en el código. Textos y mensajes en español.
+Marca (nombre, siglas, escudo, colores): `classes/marca.php` y Administración > Institución; nunca escribir en el código ni
+en las plantillas el nombre, el RUC, el escudo o los datos de contacto de una institución (`tests/MarcaTest.php`).
 
 ## Nuevas pantallas y privilegios (OBLIGATORIO)
 
