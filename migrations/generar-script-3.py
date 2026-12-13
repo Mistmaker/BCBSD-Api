@@ -97,16 +97,11 @@ secciones = [
      leer('migrations/tthh/01-personal-en-funciones.sql')),
     ("11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional",
      importacion_como_bloque(leer('migrations/base/03-importacion-sistema-anterior.sql'), leer('migrations/mantenimiento/03-importacion-db_cbsd.sql'))),
-    ("12. REGISTRO INICIAL DE LA INSTITUCIÓN Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
+    ("12. REGISTRO INICIAL DE LA INSTITUCIÓN (genérico) Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,
                               sistema_telefono, sistema_correo, sistema_sitioweb, sistema_facebook, sistema_twitter)
-SELECT 'CUERPO DE BOMBEROS SANTO DOMINGO', 'CBSD', 'Juntos hacia el crecimiento institucional', 'Santo Domingo',
-       'Av. Jacinto Cortez y Jorge Icaza', '(02) 3959-340', 'info@cbsd.gob.ec', 'http://bomberosantodomingo.gob.ec',
-       '/CuerpoDeBomberosSantoDomingo', '@BomberosSD'
+SELECT 'CUERPO DE BOMBEROS', 'CB', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
  WHERE NOT EXISTS (SELECT 1 FROM admin.tb_sistema);
--- Completar siglas/slogan/redes del registro importado si vinieron vacíos
-UPDATE admin.tb_sistema SET sistema_slogan = COALESCE(sistema_slogan, 'Juntos hacia el crecimiento institucional'),
-                            sistema_facebook = COALESCE(sistema_facebook, '/CuerpoDeBomberosSantoDomingo'),
-                            sistema_twitter = COALESCE(sistema_twitter, '@BomberosSD');
+-- Los datos reales (nombre, siglas, escudo, colores, contacto) se completan en Administración > Institución
 -- Base nueva sin usuarios: perfil Administrador y usuario "admin" (la clave del script anterior; se pide cambiarla al entrar)
 INSERT INTO admin.tb_perfiles (perfil_nombre, perfil_descripcion)
 SELECT 'Administrador', 'Administrador del Sistema'
@@ -124,6 +119,10 @@ SELECT (SELECT persona_id FROM resources.tb_personas WHERE persona_doc_identidad
 """),
     ("12.1 GESTIÓN DOCUMENTAL (fase 1): organigrama, tipos y numeración, documentos, recorrido, ventanilla, parámetros y privilegios",
      leer('migrations/documental/01-gestion-documental.sql')),
+    ("12.2 IDENTIFICACIÓN ECUATORIANA: parámetro y funciones de validación de cédula y RUC",
+     leer('migrations/admin/05-identificacion.sql')),
+    ("12.3 MARCA INSTITUCIONAL: colores de la interfaz, pie de los reportes y privilegios de Administración > Institución",
+     leer('migrations/admin/06-marca-institucional.sql')),
     ("13. PARÁMETROS DEL SISTEMA (tipos unificados, historial de cambios y privilegios de la pantalla)",
      leer('migrations/admin/04-parametros.sql')),
     ("14. MENÚ ORDENADO Y AGRUPADO (Panel, Parámetros, Gestión...), privilegio APH y pantallas en desuso",

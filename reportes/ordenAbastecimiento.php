@@ -15,6 +15,7 @@ setlocale(LC_TIME, 'spanish');
 // Include Database
 include_once("../classes/dbconfig.php");
 include_once '../classes/database.class.php';
+require_once __DIR__ . '/../classes/marca.php';
 // Include html2pdf
 require_once '../vendor/autoload.php';
 
@@ -22,21 +23,8 @@ $id = htmlentities($_GET['id']);
 $idsParam = htmlentities($_GET['idsParam']);
 $date = strftime("%d de %B del %Y", strtotime(date("m") . '/' . date("d") . '/' . date("Y")));
 
-$globalCbsdData = [
-    'INSTITUTION_FULL_NAME' => 'BENEMÉRITO CUERPO DE BOMBEROS DE SANTO DOMINGO',
-    'sistema_ruc' => '2360003540001',
-    'INSTITUTION_NAME' => 'CUERPO DE BOMBEROS SANTO DOMINGO',
-    'sistema_header' => 'Cuerpo de Bomberos Santo Domingo',
-    'sistema_direccion' => 'Santo Domingo - Ecuador',
-    'sistema_direccion' => 'Av. Jacinto Cortez y Jorge Icaza',
-    'sistema_telefono' => '(02) 3959-340',
-    'sistema_correo' => 'info@cbsd.gob.ec',
-    'sistema_sitioweb' => 'https://www.bomberossantodomingo.gob.ec/',
-    'SYSTEM_FACEBOOK_URI' => '/CuerpoDeBomberosSantoDomingo',
-    'SYSTEM_TWITTER_URI' => '@BomberosSD',
-    'REPORT_HEADER_IMG_PATH' => './recursos/img-reports/escudo.jpg',
-    'informe' => 'ORDEN DE ABASTECIMIENTO',
-];
+// Datos de la institución (Administración > Institución) y su escudo: classes/marca.php
+$globalCbsdData = array_merge(marcaDatosReporte(new Database()), ['informe' => 'ORDEN DE ABASTECIMIENTO']);
 
 $sqlOrdenes = "SELECT orden_id, orden_serie, orden_estado, orden_codigo, vehiculo_combustible, '' as responsable_titulo, vehiculo_sigla, vehiculo_placa, vehiculo_marca, vehiculo_placa, orden_registro, vehiculo_sigla, orden_estacion_servicio,
     orden_codigo_institucion, orden_nro_vales, orden_precio_total, orden_kilometraje,

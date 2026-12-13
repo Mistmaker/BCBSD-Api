@@ -18,6 +18,7 @@ recomienda una carpeta fuera de la raíz pública de Apache, con permiso de escr
 | `documental/` | Escaneados de ventanilla (gestión documental) | `DOC-{NÚMERO DE REGISTRO}.pdf` (`DOC-BCBSD-RE-2026-001.pdf`) |
 | `ubicaciones/{módulo}/` | Imagen de ubicación (mapa con el marcador) generada por el sistema, p. ej. `ubicaciones/partes/` | `MAPA-{NÚMERO}.png`; la anterior pasa a `ubicaciones/{módulo}/historico/` |
 | `cache/mapas/` | Cuadros del mapa descargados (caché de 30 días, se pueden borrar) | |
+| `institucion/` | Escudo de la institución (Administración > Institución) y sus versiones para reportes | `logo.png`, `encabezado.png`, `marca-agua.jpg`, `marca-agua-tenue.jpg`; los anteriores en `institucion/historico/` |
 | `historico/` | Versiones reemplazadas, en la misma subcarpeta y con fecha: `historico/licencias/LIC-B-1712345675_20261122-153000.pdf` | |
 
 La base de datos guarda la ruta relativa (p. ej. `licencias/LIC-C-1712345675.pdf` en `tthh.tb_conductores.conductor_pdf`).

@@ -349,6 +349,11 @@ final class MantenimientoApiTest extends TestCase
         [$st, $r] = $this->api('POST', $base . 'setContrato.php', ['contrato_codigo' => 'PRUEBA-CONTRATO-03', 'contrato_taller' => 'X', 'contrato_monto' => 10,
             'vehiculos' => [999999999]]);
         $this->assertSame(422, $st, 'Vehículo inexistente');
+        // RUC del contratista: debe ser un RUC ecuatoriano válido
+        [$st, $r] = $this->api('POST', $base . 'setContrato.php', ['contrato_codigo' => 'PRUEBA-CONTRATO-04', 'contrato_taller' => 'X', 'contrato_monto' => 10,
+            'contrato_ruc' => '1790011675001']);
+        $this->assertSame(422, $st);
+        $this->assertStringContainsString('RUC del contratista', $r['msg']);
 
         // Contrato de vigencia tecnológica que no cubre al vehículo de prueba
         [$st, $vt] = $this->api('POST', $base . 'setContrato.php', ['contrato_codigo' => 'PRUEBA-CONTRATO-VT', 'contrato_tipo' => 'VIGENCIA TECNOLÓGICA',

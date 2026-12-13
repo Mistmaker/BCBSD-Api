@@ -1,28 +1,37 @@
 <?php
 /*
  * Utilidades para reportes PDF (spipu/html2pdf) con la cabecera y el pie institucionales.
- * Los datos de la institución salen de admin.tb_sistema; si no existe el registro se usan los de CBSD.
+ * Los datos de la institución salen de admin.tb_sistema (Administración > Institución) y el escudo de classes/marca.php:
+ * el que subió la institución o, si no subió ninguno, el emblema genérico.
  */
 require_once __DIR__ . '/api.php';
+require_once __DIR__ . '/marca.php';
 
 use Spipu\Html2Pdf\Html2Pdf;
 
+/** Valores vacíos para los datos que la institución no haya registrado (nada propio de una institución en el código) */
 const REPORTE_INSTITUCION_POR_DEFECTO = [
-    'sistema_nombre' => 'CUERPO DE BOMBEROS SANTO DOMINGO',
-    'sistema_siglas' => 'CBSD',
-    'sistema_slogan' => 'Juntos hacia el crecimiento institucional',
-    'sistema_ciudad' => 'Santo Domingo',
-    'sistema_direccion' => 'Av. Jacinto Cortez y Jorge Icaza',
-    'sistema_telefono' => '(02) 3959-340',
-    'sistema_correo' => 'info@cbsd.gob.ec',
-    'sistema_sitioweb' => 'http://bomberosantodomingo.gob.ec',
-    'sistema_facebook' => '/CuerpoDeBomberosSantoDomingo',
-    'sistema_twitter' => '@BomberosSD',
+    'sistema_nombre' => 'CUERPO DE BOMBEROS',
+    'sistema_siglas' => 'CB',
+    'sistema_slogan' => '',
+    'sistema_ciudad' => '',
+    'sistema_direccion' => '',
+    'sistema_telefono' => '',
+    'sistema_correo' => '',
+    'sistema_sitioweb' => '',
+    'sistema_facebook' => '',
+    'sistema_twitter' => '',
 ];
 
+/**
+ * Datos de la institución para los reportes, más '_pie_decorativo' (parámetro INST_REPORTE_PIE_DECORATIVO: las imágenes
+ * decorativas del pie de página). Leer antes de preparar otras consultas (Database comparte una sentencia).
+ */
 function reporteInstitucion(Database $db): array
 {
-    return array_merge(REPORTE_INSTITUCION_POR_DEFECTO, array_filter(institucion($db), fn($v) => $v !== null && $v !== ''));
+    $pie = strtoupper((string) parametro($db, 'INST_REPORTE_PIE_DECORATIVO', 'NO')) === 'SI';
+    return array_merge(REPORTE_INSTITUCION_POR_DEFECTO, array_filter(institucion($db), fn($v) => $v !== null && $v !== ''),
+        ['_pie_decorativo' => $pie]);
 }
 
 /** Escapa texto para HTML. */
@@ -138,11 +147,16 @@ function reporteHtml(array $inst, array $lineasCabecera, string $cuerpo, string 
     <page backtop="38mm" backbottom="38mm" backleft="20mm" backright="20mm">'
         . $header . $footer . $cuerpo . '</page>';
 
+    // Pie decorativo (parámetro INST_REPORTE_PIE_DECORATIVO); sin él solo quedan los datos de contacto
+    if (empty($inst['_pie_decorativo'])) {
+        $html = preg_replace('#<div class="section_footer_(left|right)">.*?</div>#s', '', $html);
+    }
     $reemplazos = [
         '{{report_info_entity}}' => $cabecera,
-        // marca de agua tenue (como en los formatos del sistema anterior)
+        // Escudo de la institución (o el emblema genérico): marca de agua tenue como en los formatos del sistema anterior;
         // escudo-tenue.jpg: para informes con gráficos (deja leer mejor los datos)
-        '../reportes/recursos/escudo.png' => $recursos . '/img-reports/' . basename($marcaAgua),
+        '../reportes/recursos/escudo.png' => marcaArchivo(basename($marcaAgua) === 'escudo-tenue.jpg' ? 'marca-agua-tenue' : 'marca-agua'),
+        '../reportes/recursos/img-reports/header.png' => marcaArchivo('encabezado'),
         '../reportes/recursos/' => $recursos . '/',
         '{{sistema_direccion}}' => e($inst['sistema_direccion']),
         '{{sistema_telefono}}' => e($inst['sistema_telefono']),

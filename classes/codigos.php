@@ -14,7 +14,7 @@ require_once __DIR__ . '/api.php';
 function codSiglas(Database $db): string
 {
     $siglas = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) (institucion($db)['sistema_siglas'] ?? '')));
-    return $siglas !== '' ? $siglas : 'CBSD';
+    return $siglas !== '' ? $siglas : 'CB';
 }
 
 /**

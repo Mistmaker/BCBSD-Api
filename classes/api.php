@@ -92,7 +92,7 @@ function institucion(Database $db): array
     } catch (PDOException $e) {
         $fila = [];
     }
-    return array_merge(['sistema_nombre' => 'CUERPO DE BOMBEROS', 'sistema_siglas' => 'CBSD'], array_filter($fila, fn($v) => $v !== null));
+    return array_merge(['sistema_nombre' => 'CUERPO DE BOMBEROS', 'sistema_siglas' => 'CB'], array_filter($fila, fn($v) => $v !== null));
 }
 
 /** Valor de un parámetro de admin.tb_params. */

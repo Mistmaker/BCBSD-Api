@@ -13,6 +13,23 @@ final class EndpointsProtegidosTest extends TestCase
         'servicios/auth/loginVoluntarios.php',
         'servicios/auth/loginOperativos.php',
     ];
+    /** Marca institucional para la pantalla de inicio de sesión: públicos, pero solo con datos de presentación */
+    private const MARCA_PUBLICOS = [
+        'servicios/auth/getMarca.php',
+        'servicios/auth/getLogo.php',
+    ];
+
+    public function testMarcaPublicaSoloDatosDePresentacion(): void
+    {
+        foreach (self::MARCA_PUBLICOS as $rel) {
+            $contenido = file_get_contents(dirname(__DIR__) . '/' . $rel);
+            $this->assertStringNotContainsString('requireAuth()', $contenido, "$rel debe poder usarse sin token");
+            // Solo la marca (classes/marca.php): nada de consultas propias, parámetros ni datos completos de la institución
+            foreach (['->query(', 'institucion(', 'parametro(', '$_GET[', '$_POST', 'file_get_contents('] as $prohibido) {
+                $this->assertStringNotContainsString($prohibido, $contenido, "$rel no debe usar $prohibido");
+            }
+        }
+    }
 
     public function testLoginsSonPublicos(): void
     {
@@ -31,7 +48,8 @@ final class EndpointsProtegidosTest extends TestCase
             $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$raiz/$carpeta", FilesystemIterator::SKIP_DOTS));
             foreach ($it as $archivo) {
                 $rel = str_replace('\\', '/', substr($archivo->getPathname(), strlen($raiz) + 1));
-                if ($archivo->getExtension() !== 'php' || str_starts_with($rel, 'servicios/no_usar/') || in_array($rel, self::PUBLICOS, true)) {
+                if ($archivo->getExtension() !== 'php' || str_starts_with($rel, 'servicios/no_usar/') || in_array($rel, self::PUBLICOS, true)
+                    || in_array($rel, self::MARCA_PUBLICOS, true)) {
                     continue;
                 }
                 $casos[$rel] = [$rel];

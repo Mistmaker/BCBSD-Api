@@ -4,23 +4,12 @@
  */
 require_once __DIR__ . '/api.php';
 require_once __DIR__ . '/documentos.php';
+require_once __DIR__ . '/identificacion.php';
 
-/** Cédula ecuatoriana: 10 dígitos, provincia 01-24 o 30 y dígito verificador (módulo 10). */
+/** Cédula ecuatoriana (regla única en classes/identificacion.php); exige exactamente 10 dígitos. */
 function operCedulaValida(string $cedula): bool
 {
-    if (!preg_match('/^\d{10}$/', $cedula)) {
-        return false;
-    }
-    $provincia = (int) substr($cedula, 0, 2);
-    if (!(($provincia >= 1 && $provincia <= 24) || $provincia === 30) || (int) $cedula[2] > 5) {
-        return false;
-    }
-    $suma = 0;
-    for ($i = 0; $i < 9; $i++) {
-        $d = (int) $cedula[$i] * ($i % 2 === 0 ? 2 : 1);
-        $suma += $d > 9 ? $d - 9 : $d;
-    }
-    return (10 - $suma % 10) % 10 === (int) $cedula[9];
+    return preg_match('/^\d{10}$/', $cedula) === 1 && idCedulaValida($cedula);
 }
 
 /** VIGENTE | POR VENCER (dentro de $diasAviso) | VENCIDA */

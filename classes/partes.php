@@ -6,6 +6,7 @@
  * Número como en el formato del área operativa: {SIGLAS}-{PA|PI}-{ESTACIÓN}-{AAAA}-{NNNN}, secuencia por año, estación y tipo.
  */
 require_once __DIR__ . '/api.php';
+require_once __DIR__ . '/identificacion.php';
 require_once __DIR__ . '/mapaUbicacion.php';
 
 const PARTE_TIPOS = ['AUXILIO', 'INCENDIO'];
@@ -321,14 +322,16 @@ function parteValidar(object $p, ?string $hoy = null): array
     }
     $asistidas = array_map(fn($f) => [
         'parte_persona_institucion' => parteTexto($f['parte_persona_institucion'] ?? null), 'parte_persona_tipo_institucion' => parteTexto($f['parte_persona_tipo_institucion'] ?? null),
-        'parte_persona_nombre' => parteTexto($f['parte_persona_nombre'] ?? null), 'parte_persona_identificacion' => parteTexto($f['parte_persona_identificacion'] ?? null),
+        'parte_persona_nombre' => parteTexto($f['parte_persona_nombre'] ?? null),
+        'parte_persona_identificacion' => idValidar($f['parte_persona_identificacion'] ?? null, null, 'Identificación de la persona asistida'),
         'parte_persona_telefono' => parteTexto($f['parte_persona_telefono'] ?? null), 'parte_persona_propiedad' => parteTexto($f['parte_persona_propiedad'] ?? null),
     ], parteFilas($p, 'personas_asistidas'));
     $victimas = [];
     foreach (parteFilas($p, 'victimas') as $i => $f) {
         $victimas[] = ['parte_victima_numero_hoja' => parteTexto($f['parte_victima_numero_hoja'] ?? null),
             'parte_victima_tipo_identificacion' => parteTexto($f['parte_victima_tipo_identificacion'] ?? null),
-            'parte_victima_identificacion' => parteTexto($f['parte_victima_identificacion'] ?? null), 'parte_victima_nombres' => parteTexto($f['parte_victima_nombres'] ?? null),
+            'parte_victima_identificacion' => idValidar($f['parte_victima_identificacion'] ?? null, $f['parte_victima_tipo_identificacion'] ?? null,
+                'Identificación de la víctima (fila ' . ($i + 1) . ')', false, ['CEDULA', 'PASAPORTE']), 'parte_victima_nombres' => parteTexto($f['parte_victima_nombres'] ?? null),
             'parte_victima_edad' => parteEntero($f['parte_victima_edad'] ?? null, 'la edad (víctima fila ' . ($i + 1) . ')', 0, 130),
             'parte_victima_tipo_edad' => parteTexto($f['parte_victima_tipo_edad'] ?? null), 'parte_victima_sexo' => parteTexto($f['parte_victima_sexo'] ?? null),
             'parte_victima_signos_sintomas' => parteTexto($f['parte_victima_signos_sintomas'] ?? null), 'parte_victima_traslado' => parteTexto($f['parte_victima_traslado'] ?? null),
@@ -338,7 +341,8 @@ function parteValidar(object $p, ?string $hoy = null): array
     foreach (parteFilas($p, 'fallecidos') as $i => $f) {
         $fallecidos[] = ['parte_fallecido_numero' => parteTexto($f['parte_fallecido_numero'] ?? null),
             'parte_fallecido_tipo_identificacion' => parteTexto($f['parte_fallecido_tipo_identificacion'] ?? null),
-            'parte_fallecido_identificacion' => parteTexto($f['parte_fallecido_identificacion'] ?? null), 'parte_fallecido_nombres' => parteTexto($f['parte_fallecido_nombres'] ?? null),
+            'parte_fallecido_identificacion' => idValidar($f['parte_fallecido_identificacion'] ?? null, $f['parte_fallecido_tipo_identificacion'] ?? null,
+                'Identificación del fallecido (fila ' . ($i + 1) . ')', false, ['CEDULA', 'PASAPORTE']), 'parte_fallecido_nombres' => parteTexto($f['parte_fallecido_nombres'] ?? null),
             'parte_fallecido_edad' => parteEntero($f['parte_fallecido_edad'] ?? null, 'la edad (fallecido fila ' . ($i + 1) . ')', 0, 130),
             'parte_fallecido_tipo_edad' => parteTexto($f['parte_fallecido_tipo_edad'] ?? null), 'parte_fallecido_sexo' => parteTexto($f['parte_fallecido_sexo'] ?? null),
             'parte_fallecido_observaciones' => parteTexto($f['parte_fallecido_observaciones'] ?? null), 'parte_fallecido_traslado' => parteTexto($f['parte_fallecido_traslado'] ?? null)];
@@ -393,6 +397,7 @@ function parteValidar(object $p, ?string $hoy = null): array
                  'parte_elaborado_cargo', 'parte_revisado_cargo', 'parte_aprobado_cargo'] as $c) {
         $cab[$c] = $texto($c);
     }
+    $cab['parte_entregado_identificacion'] = idValidar($cab['parte_entregado_identificacion'], null, 'Identificación de quien recibe el parte');
     if ($cab['parte_croquis_url'] !== null && !preg_match('#^https?://#i', $cab['parte_croquis_url'])) {
         throw new ValidacionException('El enlace del croquis debe empezar con http:// o https://');
     }

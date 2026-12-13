@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../../classes/auth.php';
 $auth = requireAuth();
+require_once __DIR__ . '/../../../classes/identificacion.php';
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 // use \Firebase\JWT\JWT;
@@ -64,6 +65,11 @@ try {
     if (!$request) {
         jsonResponse(['error' => 'Datos JSON inválidos'], 400);
     }
+    // Cédula o pasaporte válidos (classes/identificacion.php)
+    if ($error = idError(prop($request, 'voluntario_doc_identidad'), prop($request, 'voluntario_tipo_doc', 'CEDULA'), true, ['CEDULA', 'PASAPORTE'])) {
+        jsonResponse(['error' => 'Documento de identidad no válido', 'msg' => "Documento de identidad: $error"], 422);
+    }
+    $request->voluntario_doc_identidad = idLimpiar(prop($request, 'voluntario_doc_identidad'));
 
     $database = new Database();
     $database->beginTransaction();

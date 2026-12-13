@@ -14,6 +14,7 @@ date_default_timezone_set('America/Guayaquil');
 // Include Database
 include_once("../../../classes/dbconfig.php");
 include_once '../../../classes/database.class.php';
+require_once __DIR__ . '/../../../classes/marca.php';
 // Include html2pdf
 require_once '../../../vendor/autoload.php';
 
@@ -23,16 +24,8 @@ $hasta = htmlentities($_GET['hasta']);
 $mesesEs = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 $date = date('d') . ' de ' . $mesesEs[(int) date('n') - 1] . ' del ' . date('Y'); // strftime() está obsoleta desde PHP 8.1
 
-$globalCbsdData = [
-    'INSTITUTION_FULL_NAME' => 'BENEMÉRITO CUERPO DE BOMBEROS DE SANTO DOMINGO',
-    'sistema_ruc' => '2360003540001',
-    'sistema_direccion' => 'Av. Jacinto Cortez y Jorge Icaza',
-    'sistema_telefono' => '(02) 3959-340',
-    'sistema_correo' => 'info@cbsd.gob.ec',
-    'sistema_sitioweb' => 'https://www.bomberossantodomingo.gob.ec/',
-    'SYSTEM_FACEBOOK_URI' => '/CuerpoDeBomberosSantoDomingo',
-    'SYSTEM_TWITTER_URI' => '@BomberosSD'
-];
+// Datos de la institución (Administración > Institución) y su escudo: classes/marca.php
+$globalCbsdData = marcaDatosReporte(new Database());
 
 $estilos = file_get_contents('../../recursos/style.css');
 $estilos = str_replace("{{margin_left}}", "10", $estilos); //10mm
@@ -132,6 +125,11 @@ foreach ($datos as $key => $value) {
 
 foreach ($globalCbsdData as $key => $value) {
     $html = str_replace('{{' . $key . '}}', $value, $html);
+}
+// Escudo de la institución en la cabecera; pie decorativo solo con el parámetro INST_REPORTE_PIE_DECORATIVO
+$html = str_replace('../../recursos/img-reports/header.png', marcaArchivo('encabezado'), $html);
+if (strtoupper((string) parametro(new Database(), 'INST_REPORTE_PIE_DECORATIVO', 'NO')) !== 'SI') {
+    $html = preg_replace('#<div class="section_footer_(left|right)">.*?</div>#s', '', $html);
 }
 
 $html = str_replace('{{voluntario_nombre_completo}}', ($datosVoluntario['voluntario_nombre_completo'] ?? '') , $html);
