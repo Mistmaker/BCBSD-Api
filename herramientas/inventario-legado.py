@@ -2,15 +2,16 @@
 """Genera docs/legado/pantallas.md y docs/legado/tablas.md a partir del sistema anterior.
 
 Uso:
-  python3 herramientas/inventario-legado.py RUTA_BCBSD_LEGADO ESQUEMA_DB_CBSD.sql [docs/legado]
+  python3 herramientas/inventario-legado.py RUTA_BCBSD_LEGADO [ESQUEMA_DB_CBSD.sql] [docs/legado]
 
 RUTA_BCBSD_LEGADO: copia del repositorio privado Mistmaker/BCBSD-Legado.
-ESQUEMA_DB_CBSD.sql: pg_dump --schema-only de db_cbsd (sin datos).
+ESQUEMA_DB_CBSD.sql: pg_dump --schema-only de db_cbsd; por defecto db/db_cbsd_esquema.sql del repositorio anterior.
 El estado de cada pantalla (existe / parcial / pendiente) sale de la lista M: actualizarla al migrar un módulo.
 """
 import re, json, sys, glob, collections, os
 
-LEG, ESQ = sys.argv[1], sys.argv[2]
+LEG = sys.argv[1]
+ESQ = sys.argv[2] if len(sys.argv) > 2 else os.path.join(LEG, 'db', 'db_cbsd_esquema.sql')
 OUT = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(__file__), '..', 'docs', 'legado')
 API = os.path.join(os.path.dirname(__file__), '..')
 

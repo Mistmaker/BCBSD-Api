@@ -4,7 +4,8 @@ Análisis del sistema que el BCBSD usa hoy, para consultarlo antes de implementa
 qué pantallas, tablas, reglas y reportes existen, y qué ya está migrado.
 
 - **Código:** repositorio privado `Mistmaker/BCBSD-Legado` (PHP + AngularJS).
-- **Base:** `db_cbsd`, PostgreSQL. El esquema sin datos se obtiene con `pg_dump --schema-only`.
+- **Base:** `db_cbsd`, PostgreSQL. El esquema sin datos está en `db/db_cbsd_esquema.sql` del mismo repositorio
+  (`pg_dump --schema-only`).
 - **Inventarios generados:**
   - [`pantallas.md`](pantallas.md): 455 pantallas con su estado frente al sistema nuevo;
   - [`tablas.md`](tablas.md): 327 tablas con columnas, relaciones, importación y reglas.
@@ -136,7 +137,7 @@ Están en los triggers de cada esquema (`tablas.md`, columna "Reglas"). Las prin
 ## 6. Regenerar los inventarios
 
 ```bash
-python3 herramientas/inventario-legado.py RUTA/BCBSD-Legado RUTA/db_cbsd_esquema.sql
+python3 herramientas/inventario-legado.py RUTA/BCBSD-Legado
 ```
 
 - **Pantallas:** salen de las rutas `.state()` de `system/`, `prevencion/`, `tthh/` y `subjefatura/`. Las variables `path*` de `var.config.js` se resuelven en la ruta de la vista.
