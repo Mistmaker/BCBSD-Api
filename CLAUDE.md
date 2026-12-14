@@ -31,6 +31,13 @@ en Administración > Usuarios > Privilegios:
 - Al terminar, entregar al usuario el SQL de los privilegios para ejecutarlo de inmediato si lo necesita.
 - `tests/PrivilegiosMigracionTest.php` falla si un endpoint exige un privilegio que ninguna migración crea.
 
+## Sistema anterior (referencia)
+
+Antes de implementar un módulo que ya existía, revisar `docs/legado/` (pantallas, tablas, reglas de los triggers y
+orden sugerido) y el código en el repositorio privado `Mistmaker/BCBSD-Legado`. Al migrar un área, actualizar su estado
+en `herramientas/inventario-legado.py` (lista `M`) y en `docs/legado/README.md`. No copiar credenciales ni datos de
+la institución desde el sistema anterior.
+
 ## Base de datos y migraciones
 
 - `script-3.sql` es el ÚNICO script de la base (vacía o existente; reemplaza a script.sql, script-2.sql y
