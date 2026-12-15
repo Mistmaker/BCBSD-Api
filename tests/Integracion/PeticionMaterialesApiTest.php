@@ -124,6 +124,14 @@ final class PeticionMaterialesApiTest extends TestCase
         [, $lista] = $this->api('GET', $base . 'getPeticionesMateriales.php?anio=2031');
         $this->assertSame([$r2['id'], $r1['id']], array_column($lista, 'peticion_id')); // más reciente primero
 
+        // Cargos: los asigna el API desde el puesto (se ignora el texto enviado)
+        $puesto = self::$pdo->query('SELECT pu.puesto_nombre FROM tthh.tb_personal_puestos pp JOIN tthh.tb_puestos pu ON pu.puesto_id = pp.fk_puesto_id
+                                      WHERE pp.ppersonal_id = 9501')->fetchColumn();
+        $this->assertSame($puesto, $p['solicitante_cargo']);
+        $this->assertSame($puesto, $p['autoriza_cargo']);
+        // Si luego cambia el puesto de la persona, el documento ya emitido conserva su cargo al editarse
+        self::$pdo->exec("UPDATE logistica.tb_peticionesmateriales SET solicitante_cargo = 'DIRECTOR ADMINISTRATIVO, ENCARGADO' WHERE peticion_id = " . (int) $r1['id']);
+
         // Edición: reemplaza los ítems y conserva el código
         [$st, $r] = $this->api('PUT', $base . 'setPeticionMateriales.php', $this->peticion('2031-01-15', ['peticion_id' => $r1['id'],
             'detalle' => [['detalle_cantidad' => 10, 'detalle_unidad' => 'resma', 'detalle_descripcion' => 'Papel bond A4']]]));
@@ -131,6 +139,7 @@ final class PeticionMaterialesApiTest extends TestCase
         $this->assertSame($r1['peticion_codigo'], $r['peticion_codigo']);
         [, $p] = $this->api('GET', $base . 'getPeticionesMateriales.php?id=' . $r1['id']);
         $this->assertSame(1, $p['items']);
+        $this->assertSame('DIRECTOR ADMINISTRATIVO, ENCARGADO', $p['solicitante_cargo']);
 
         // PDF
         [$st, , $pdf, $cab] = $this->api('GET', 'reportes/servicios-generales/peticionMateriales.php?id=' . $r1['id']);
