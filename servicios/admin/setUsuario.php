@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../classes/operadores.php'; // operCedulaValida
 // PUT  -> edita: { usuario_id, usuario_login, fk_perfil_id, usuario_estado, persona_correo, persona_celular,
 //          persona_nombres, persona_apellidos (solo si no es funcionario: esos datos los mantiene Talento Humano) }
 // Privilegio: SIS_USUARIO_GESTIONAR. Nadie puede inactivarse ni quitarse a sí mismo la administración de usuarios.
+// Solo un administrador del sistema edita a otro administrador o da ese acceso (por el perfil o por un login de SIS_ADMINISTRADORES).
 $metodo = apiMetodo(['POST', 'PUT']);
 $u = apiCuerpoJson();
 $db = null;
@@ -37,6 +38,7 @@ try {
 
     $db = new Database();
     requirePermiso($db, 'SIS_USUARIO_GESTIONAR');
+    $esAdmin = usrEsAdministrador($db, $actual);
     $db->beginTransaction();
     $db->query("SELECT perfil_id, COALESCE(perfil_estado, 'ACTIVO') AS estado FROM admin.tb_perfiles WHERE perfil_id = :p");
     $db->bind(':p', $perfilId);
@@ -58,6 +60,7 @@ try {
             $db->cancelTransaction();
             jsonResponse(['error' => 'Usuario no encontrado'], 404);
         }
+        usrProtegerAdministrador($db, $esAdmin, $id);
         if ($id === $actual && $estado !== 'ACTIVO') {
             throw new ValidacionException('No puede inactivar su propio usuario');
         }
@@ -70,6 +73,7 @@ try {
         $db->bind(':e', $estado);
         $db->bind(':id', $id);
         $db->execute();
+        usrProtegerAdministrador($db, $esAdmin, $id); // con el perfil y el login nuevos
         // Datos de contacto; nombres solo de personas que no son funcionarios
         $sets = ['persona_correo = :c', 'persona_celular = :cel'];
         if (!$existente['es_funcionario'] && $texto(prop($u, 'persona_nombres', '')) !== '' && $texto(prop($u, 'persona_apellidos', '')) !== '') {
@@ -153,6 +157,7 @@ try {
     $db->bind(':e', $estado);
     $db->bind(':u', $actual);
     $id = (int) $db->single()['usuario_id'];
+    usrProtegerAdministrador($db, $esAdmin, $id);
     $db->endTransaction();
     jsonResponse(['msg' => 'Usuario creado', 'id' => $id], 201);
 } catch (Throwable $e) {

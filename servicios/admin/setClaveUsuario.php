@@ -3,7 +3,7 @@ require_once __DIR__ . '/../../classes/auth.php';
 $auth = requireAuth();
 require_once __DIR__ . '/../../classes/usuarios.php';
 // POST { usuario_id, clave } -> el administrador restablece la clave de un usuario (SIS_USUARIO_GESTIONAR);
-//      el usuario deberá cambiarla al entrar (usuario_cambiar_pass).
+//      el usuario deberá cambiarla al entrar (usuario_cambiar_pass). La de un administrador solo la restablece otro administrador.
 // POST { clave_actual, clave } (sin usuario_id) -> el usuario conectado cambia su propia clave.
 apiMetodo(['POST']);
 $c = apiCuerpoJson();
@@ -17,6 +17,7 @@ try {
     $id = $propia ? $actual : (int) $c->usuario_id;
     if (!$propia) {
         requirePermiso($db, 'SIS_USUARIO_GESTIONAR');
+        usrProtegerAdministrador($db, usrEsAdministrador($db, $actual), $id);
     }
     $db->query('SELECT usuario_login, usuario_pass FROM admin.tb_usuarios WHERE usuario_id = :id');
     $db->bind(':id', $id);
