@@ -12,7 +12,7 @@ try {
     $id = apiParamId();
     if ($id !== null) {
         $parte = parteObtener($db, $id);
-        $parte ? jsonResponse($parte) : jsonResponse(['error' => 'Parte no encontrado'], 404);
+        $parte ? jsonResponse($parte + ['historial' => parteHistorial($db, $id)]) : jsonResponse(['error' => 'Parte no encontrado'], 404);
     }
     $donde = [];
     $params = [];

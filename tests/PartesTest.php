@@ -80,6 +80,16 @@ final class PartesTest extends TestCase
         parteValidar($this->base($cambios), '2026-11-22');
     }
 
+    public function testAccionYCambiosDelHistorial(): void
+    {
+        $this->assertSame(['COMPLETADO', 'COMPLETADO', 'FINALIZADO', 'CORREGIDO', 'EDITADO'], [parteAccion('PENDIENTE', 'REGISTRADO'), parteAccion('PENDIENTE', 'FINALIZADO'),
+            parteAccion('REGISTRADO', 'FINALIZADO'), parteAccion('FINALIZADO', 'FINALIZADO'), parteAccion('REGISTRADO', 'REGISTRADO')]);
+        // El mismo dato con otro formato no cuenta como cambio
+        $this->assertNull(parteCambios(['parte_hora_aviso' => '10:15:00', 'parte_area_destruida_m2' => '0.0000', 'parte_sector' => null, 'parte_estado' => 'PENDIENTE'],
+            ['parte_hora_aviso' => '10:15', 'parte_area_destruida_m2' => 0, 'parte_sector' => '', 'parte_estado' => 'REGISTRADO']));
+        $this->assertSame('sector, peloton', parteCambios(['parte_sector' => 'A', 'fk_peloton_id' => 1], ['parte_sector' => 'B', 'fk_peloton_id' => 2]));
+    }
+
     public function testTiemposYMinutos(): void
     {
         $t = parteTiempos([

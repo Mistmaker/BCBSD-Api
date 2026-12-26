@@ -92,7 +92,8 @@ secciones = [
     ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística, privilegios, auxilio e incendio, formato impreso, unidades y jornadas",
      leer('migrations/operaciones/01-partes-servicio.sql') + '\n' +
      leer('migrations/operaciones/02-partes-auxilio-incendio.sql') + '\n' +
-     leer('migrations/operaciones/03-partes-formato-distributivo.sql')),
+     leer('migrations/operaciones/03-partes-formato-distributivo.sql') + '\n' +
+     leer('migrations/operaciones/04-partes-despacho-historial.sql')),
     ("10.1 PERSONAL EN FUNCIONES (vistas únicas para los selects de personal)",
      leer('migrations/tthh/01-personal-en-funciones.sql')),
     ("10.2 HOJA DE RUTA APH (provisional): enlace con el parte de servicio",

@@ -10,7 +10,8 @@ require_once __DIR__ . '/identificacion.php';
 require_once __DIR__ . '/mapaUbicacion.php';
 
 const PARTE_TIPOS = ['AUXILIO', 'INCENDIO'];
-const PARTE_ESTADOS = ['REGISTRADO', 'FINALIZADO', 'ANULADO'];
+/** PENDIENTE: solo el encabezado, creado por el despachador; pasa a REGISTRADO cuando lo completa quien atendió */
+const PARTE_ESTADOS = ['PENDIENTE', 'REGISTRADO', 'FINALIZADO', 'ANULADO'];
 /** Clasificación de las causas de incendio en tb_partes_catalogo_causas (lista unificada) */
 const PARTE_CAUSA_INCENDIO = 'Incendio';
 /** Clasificación de las causas de auxilio del formato impreso (lista plana) */
@@ -577,20 +578,10 @@ function parteInsertar(Database $db, string $tabla, array $fila): void
     $db->execute();
 }
 
-/** Guarda los detalles (reemplaza los existentes del parte). Completa enlaces a catálogos y datos del vehículo. */
-function parteGuardarDetalles(Database $db, int $id, array $d): void
+/** Vehículos del parte con placa, siglas y estación de su registro */
+function parteGuardarVehiculos(Database $db, int $id, array $vehiculos): void
 {
-    foreach (['tb_partes_personal', 'tb_partes_vehiculos', 'tb_partes_tipos_auxilio', 'tb_partes_causas', 'tb_partes_equipos_herramientas',
-                 'tb_partes_materiales_descartables', 'tb_partes_insumos', 'tb_partes_personas_asistidas', 'tb_partes_victimas',
-                 'tb_partes_fallecidos', 'tb_partes_tipos_incendio', 'tb_partes_naturalezas'] as $t) {
-        $db->query("DELETE FROM operaciones.$t WHERE fk_parte_id = :id");
-        $db->bind(':id', $id);
-        $db->execute();
-    }
-    foreach ($d['personal'] as $f) {
-        parteInsertar($db, 'operaciones.tb_partes_personal', ['fk_parte_id' => $id] + $f);
-    }
-    foreach ($d['vehiculos'] as $f) {
+    foreach ($vehiculos as $f) {
         if ($f['fk_vehiculo_id']) {
             // Placa, siglas y estación del registro del vehículo (la estadística agrupa por fk_vehiculo_id)
             $db->query('SELECT vehiculo_placa, vehiculo_sigla, fk_estacion_id FROM administrativo.tb_vehiculos WHERE vehiculo_id = :v');
@@ -605,6 +596,22 @@ function parteGuardarDetalles(Database $db, int $id, array $d): void
         }
         parteInsertar($db, 'operaciones.tb_partes_vehiculos', ['fk_parte_id' => $id] + $f);
     }
+}
+
+/** Guarda los detalles (reemplaza los existentes del parte). Completa enlaces a catálogos y datos del vehículo. */
+function parteGuardarDetalles(Database $db, int $id, array $d): void
+{
+    foreach (['tb_partes_personal', 'tb_partes_vehiculos', 'tb_partes_tipos_auxilio', 'tb_partes_causas', 'tb_partes_equipos_herramientas',
+                 'tb_partes_materiales_descartables', 'tb_partes_insumos', 'tb_partes_personas_asistidas', 'tb_partes_victimas',
+                 'tb_partes_fallecidos', 'tb_partes_tipos_incendio', 'tb_partes_naturalezas'] as $t) {
+        $db->query("DELETE FROM operaciones.$t WHERE fk_parte_id = :id");
+        $db->bind(':id', $id);
+        $db->execute();
+    }
+    foreach ($d['personal'] as $f) {
+        parteInsertar($db, 'operaciones.tb_partes_personal', ['fk_parte_id' => $id] + $f);
+    }
+    parteGuardarVehiculos($db, $id, $d['vehiculos']);
     foreach ($d['tipos_auxilio'] as $f) {
         if (!$f['fk_tipo_auxilio_id']) {
             $db->query("SELECT tipo_auxilio_id FROM operaciones.tb_partes_catalogo_tipos_auxilio
@@ -661,6 +668,116 @@ function parteGuardarDetalles(Database $db, int $id, array $d): void
         $db->bind(':c', $cat);
         $db->execute();
     }
+}
+
+/**
+ * Valida el encabezado que crea el despachador (lanza ValidacionException): lo mínimo para que el personal lo complete.
+ * Devuelve ['cab' => columnas de tb_partes, 'vehiculos' => filas de tb_partes_vehiculos (unidades enviadas)].
+ */
+function parteEncabezadoValidar(object $p, ?string $hoy = null): array
+{
+    $hoy ??= date('Y-m-d');
+    $tipo = strtoupper(trim((string) prop($p, 'parte_tipo', '')));
+    if (!in_array($tipo, PARTE_TIPOS, true)) {
+        throw new ValidacionException('El tipo de parte debe ser AUXILIO o INCENDIO');
+    }
+    $estacion = parteEntero(prop($p, 'fk_estacion_id'), 'la estación', 1) ?: throw new ValidacionException('Seleccione la estación');
+    $fecha = parteFecha(prop($p, 'parte_fecha'), 'la fecha', true);
+    if ($fecha > $hoy) {
+        throw new ValidacionException('La fecha del parte no puede ser futura');
+    }
+    $hora = parteHora(prop($p, 'parte_hora_aviso'), 'la hora del aviso', true);
+    $calle = parteTexto(prop($p, 'parte_calle_principal'));
+    if ($calle === null) {
+        throw new ValidacionException('Ingrese la dirección de la emergencia');
+    }
+    $parroquia = parteEntero(prop($p, 'parte_parroquia'), 'la parroquia', 1);
+    $cab = ['parte_tipo' => $tipo, 'fk_estacion_id' => $estacion, 'parte_fecha' => $fecha, 'parte_fecha_aviso' => $fecha, 'parte_hora_aviso' => $hora,
+        'parte_provincia' => parteEntero(prop($p, 'parte_provincia'), 'la provincia', 1), 'parte_canton' => parteEntero(prop($p, 'parte_canton'), 'el cantón', 1),
+        'parte_parroquia' => $parroquia, 'fk_parroquia_id' => $parroquia,
+        'parte_direccion' => implode(' y ', array_filter([$calle, parteTexto(prop($p, 'parte_calle_secundaria'))])), 'parte_calle_principal' => $calle];
+    foreach (['parte_forma_aviso', 'parte_codigo_salida', 'parte_calle_secundaria', 'parte_sector', 'parte_referencia', 'parte_telefono', 'parte_informacion_alertante'] as $c) {
+        $cab[$c] = parteTexto(prop($p, $c));
+    }
+    $vehiculos = [];
+    foreach ((array) prop($p, 'vehiculos', []) as $v) {
+        $id = parteEntero($v, 'la unidad', 1);
+        if ($id) {
+            $vehiculos[$id] = ['fk_vehiculo_id' => $id, 'parte_vehiculo_placa' => null, 'parte_vehiculo_siglas' => null, 'fk_estacion_id' => null,
+                'parte_vehiculo_hora_despacho' => "$fecha $hora"];
+        }
+    }
+    return ['cab' => $cab, 'vehiculos' => array_values($vehiculos)];
+}
+
+/** Ficha de personal del usuario conectado (null si no tiene): queda como responsable de despacho del encabezado */
+function partePersonalDeUsuario(Database $db, int $usuario): ?int
+{
+    $db->query('SELECT t.personal_id FROM admin.tb_usuarios u JOIN tthh.tb_personal t ON t.fk_persona_id = u.fk_persona_id
+                 WHERE u.usuario_id = :u ORDER BY t.personal_id DESC LIMIT 1');
+    $db->bind(':u', $usuario);
+    $fila = $db->single();
+    return $fila ? (int) $fila['personal_id'] : null;
+}
+
+/** Agrega un paso al historial del parte con el nombre y el cargo que el usuario tiene en ese momento */
+function parteHistorialAgregar(Database $db, int $parte, int $usuario, string $accion, ?string $antes, ?string $despues, ?string $detalle = null): void
+{
+    $db->query("INSERT INTO operaciones.tb_partes_historial (fk_parte_id, historial_accion, historial_estado_anterior, historial_estado_nuevo, historial_detalle,
+                       fk_usuario_id, usuario_nombre, usuario_cargo)
+                SELECT :p, :a, :ea, :en, :d, u.usuario_id, COALESCE(NULLIF(concat_ws(' ', pe.persona_apellidos, pe.persona_nombres), ''), u.usuario_login),
+                       (SELECT f.puesto_nombre FROM tthh.vw_personal_en_funciones f WHERE f.persona_id = u.fk_persona_id)
+                  FROM admin.tb_usuarios u LEFT JOIN resources.tb_personas pe ON pe.persona_id = u.fk_persona_id WHERE u.usuario_id = :u");
+    foreach ([':p' => $parte, ':a' => $accion, ':ea' => $antes, ':en' => $despues, ':d' => $detalle, ':u' => $usuario] as $k => $v) {
+        $db->bind($k, $v);
+    }
+    $db->execute();
+}
+
+function parteHistorial(Database $db, int $parte): array
+{
+    $db->query("SELECT historial_id, to_char(historial_fecha, 'YYYY-MM-DD\"T\"HH24:MI') AS historial_fecha, historial_accion, historial_estado_anterior, historial_estado_nuevo,
+                       historial_detalle, usuario_nombre, usuario_cargo
+                  FROM operaciones.tb_partes_historial WHERE fk_parte_id = :p ORDER BY historial_id");
+    $db->bind(':p', $parte);
+    return $db->resultset();
+}
+
+/** Qué hizo quien guardó el parte, según el estado anterior y el nuevo */
+function parteAccion(string $antes, string $despues): string
+{
+    return match (true) {
+        $antes === 'PENDIENTE' => 'COMPLETADO',
+        $antes === 'FINALIZADO' => 'CORREGIDO',
+        $despues === 'FINALIZADO' => 'FINALIZADO',
+        default => 'EDITADO',
+    };
+}
+
+/** Nombres de los campos de la cabecera que cambiaron, legibles y sin sus valores: "hora aviso, direccion" (null si ninguno) */
+function parteCambios(array $antes, array $despues): ?string
+{
+    $n = function ($v): string {
+        if ($v === null || $v === '') {
+            return '';
+        }
+        if (is_bool($v)) {
+            return $v ? '1' : '0';
+        }
+        $v = (string) $v;
+        if (is_numeric($v)) {
+            return (string) (float) $v;
+        }
+        return preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $v) ? substr($v, 0, 5) : trim(str_replace("\r", '', $v));
+    };
+    $campos = [];
+    foreach ($despues as $c => $v) {
+        if (in_array($c, ['parte_estado', 'fk_parroquia_id'], true) || $n($antes[$c] ?? null) === $n($v)) {
+            continue;
+        }
+        $campos[] = str_replace('_', ' ', preg_replace('/^(parte|fk)_|_id$/', '', $c));
+    }
+    return $campos ? implode(', ', $campos) : null;
 }
 
 /** Parte completo con sus detalles (null si no existe) */

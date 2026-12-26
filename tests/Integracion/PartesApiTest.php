@@ -28,7 +28,7 @@ final class PartesApiTest extends TestCase
         self::limpiar();
         self::$pdo->exec("SET session_replication_role = replica;
             INSERT INTO admin.tb_usuarios (usuario_id, fk_persona_id, fk_perfil_id, usuario_login, usuario_pass)
-                 VALUES (9801, 1, 1, 'prueba.partes1', 'x'), (9802, 1, 1, 'prueba.partes2', 'x'), (9803, 1, 1, 'prueba.partes3', 'x');
+                 VALUES (9801, 1, 1, 'prueba.partes1', 'x'), (9802, 1, 1, 'prueba.partes2', 'x'), (9803, 9803, 1, 'prueba.partes3', 'x');
             INSERT INTO operaciones.tb_estaciones (estacion_id, estacion_nombre, fk_jornada_id)
                  VALUES (9801, 'T-98', (SELECT jornada_id FROM tthh.tb_jornadas_trabajo WHERE jornada_nombre = 'OPERATIVOS 24H/48H'));
             INSERT INTO tthh.tb_personal_puestos (ppersonal_id, fk_personal_id, fk_puesto_id, ppersonal_estado)
@@ -50,7 +50,7 @@ final class PartesApiTest extends TestCase
              WHERE rol_codigo IN ('OPE_PARTES', 'OPE_PARTE_REGISTRAR', 'OPE_PARTE_ANULAR', 'OPE_PARTES_ESTADISTICAS', 'ADM_BITACORA_VEHICULOS', 'SBJ_ESTADISTICAS');
             INSERT INTO admin.tb_usuario_rol (fk_usuario_id, fk_rol_id) SELECT 9802, rol_id FROM admin.tb_roles
              WHERE rol_codigo IN ('OPE_PARTES', 'OPE_PARTE_REGISTRAR');
-            INSERT INTO admin.tb_usuario_rol (fk_usuario_id, fk_rol_id) SELECT 9803, rol_id FROM admin.tb_roles WHERE rol_codigo IN ('OPE_PARTES', 'SBJ_INTERVENCIONES', 'ADM_DASHBOARD', 'ADM_VEHICULOS', 'ADM_OPERADORES', 'ADM_MOVILIZACION');");
+            INSERT INTO admin.tb_usuario_rol (fk_usuario_id, fk_rol_id) SELECT 9803, rol_id FROM admin.tb_roles WHERE rol_codigo IN ('OPE_PARTES', 'OPE_DESPACHO', 'SBJ_INTERVENCIONES', 'ADM_DASHBOARD', 'ADM_VEHICULOS', 'ADM_OPERADORES', 'ADM_MOVILIZACION');");
 
         // Servidor de mapas simulado: un cuadro PNG en disco (file://) y documentos en una carpeta temporal
         self::$docs = sys_get_temp_dir() . '/bcbsd-partes-docs-' . getmypid();
@@ -241,6 +241,55 @@ final class PartesApiTest extends TestCase
 
         // Kilometraje del vehículo (bitácora / mantenimiento)
         $this->assertSame(23343.0, (float) self::$pdo->query('SELECT vehiculo_kilometraje FROM administrativo.vw_vehiculos_kilometraje WHERE vehiculo_id = 9801')->fetchColumn());
+    }
+
+    /** El despachador crea solo el encabezado; quien atendió lo completa; el historial dice quién hizo cada paso */
+    public function testDespachoEHistorial(): void
+    {
+        $enc = ['parte_tipo' => 'AUXILIO', 'fk_estacion_id' => 9801, 'parte_fecha' => date('Y-m-d'), 'parte_hora_aviso' => '10:15', 'parte_calle_principal' => 'Av. Quito',
+            'parte_calle_secundaria' => 'Calle 1', 'parte_telefono' => '0999999999', 'vehiculos' => [9801]];
+        $this->assertSame(403, $this->api('POST', 'operaciones/setDespacho.php', $enc, 9802)[0]);
+        $this->assertSame(422, $this->api('POST', 'operaciones/setDespacho.php', ['parte_calle_principal' => ''] + $enc, 9803)[0]);
+        [$st, $r, $t] = $this->api('POST', 'operaciones/setDespacho.php', $enc, 9803);
+        $this->assertSame(201, $st, $t);
+        $id = $r['id'];
+        $this->assertStringContainsString('-PA-T98-' . date('Y') . '-', $r['parte_numero']);
+
+        [, $p] = $this->api('GET', "operaciones/getPartes.php?id=$id");
+        $this->assertSame(['PENDIENTE', 9803, 'Av. Quito y Calle 1', 'R-98'], [$p['parte_estado'], $p['fk_personal_despacho_id'], $p['parte_direccion'], $p['vehiculos'][0]['parte_vehiculo_siglas']]);
+        [, $lista] = $this->api('GET', 'operaciones/getPartes.php?estado=PENDIENTE&estacion=9801');
+        $this->assertSame([$id], array_column($lista, 'parte_id'));
+
+        // El despachador corrige mientras está pendiente
+        $this->assertSame(200, $this->api('PUT', 'operaciones/setDespacho.php', ['parte_id' => $id, 'parte_calle_principal' => 'Av. Esmeraldas', 'vehiculos' => [9801, 9802]] + $enc, 9803)[0]);
+        $this->assertSame(422, $this->api('PUT', 'operaciones/setDespacho.php', ['parte_id' => $id, 'parte_tipo' => 'INCENDIO'] + $enc, 9803)[0]);
+
+        // Quien atendió lo completa y luego lo finaliza
+        $completo = $this->parte(['parte_id' => $id, 'parte_fecha' => date('Y-m-d'), 'fk_personal_despacho_id' => 9801]);
+        $this->assertSame(422, $this->api('PUT', 'operaciones/setParte.php', ['personal' => []] + $completo, 9802)[0], 'incompleto: sigue pendiente');
+        [$st, , $t] = $this->api('PUT', 'operaciones/setParte.php', $completo, 9802);
+        $this->assertSame(200, $st, $t);
+        $this->assertSame(200, $this->api('PUT', 'operaciones/setParte.php', ['parte_estado' => 'FINALIZADO', 'parte_novedades' => 'Sin novedad'] + $completo, 9802)[0]);
+        $this->assertSame(422, $this->api('PUT', 'operaciones/setDespacho.php', ['parte_id' => $id] + $enc, 9803)[0], 'ya no es del despachador');
+        $this->api('PUT', 'operaciones/setParte.php', ['parte_id' => $id, 'parte_estado' => 'ANULADO', 'parte_anulado_motivo' => 'Prueba']);
+
+        [, $p] = $this->api('GET', "operaciones/getPartes.php?id=$id");
+        $this->assertSame(9803, $p['fk_personal_despacho_id'], 'el despachador se conserva');
+        $h = $p['historial'];
+        $this->assertSame(['ENCABEZADO', 'ENCABEZADO CORREGIDO', 'COMPLETADO', 'FINALIZADO', 'ANULADO'], array_column($h, 'historial_accion'));
+        $this->assertSame('PRUEBA ANTIGUO JOSE', $h[0]['usuario_nombre']);
+        $this->assertSame('Cambió: direccion, calle principal', $h[1]['historial_detalle']);
+        $this->assertSame(['PENDIENTE', 'REGISTRADO'], [$h[2]['historial_estado_anterior'], $h[2]['historial_estado_nuevo']]);
+        $this->assertStringContainsString('novedades', $h[3]['historial_detalle']);
+        $this->assertSame('Prueba', $h[4]['historial_detalle']);
+
+        // La lista del despachador no lleva datos de personas ni la descripción
+        [$st, $d, $t] = $this->api('GET', 'operaciones/getDespacho.php', null, 9803);
+        $this->assertSame(200, $st, $t);
+        $this->assertSame($id, $d[0]['parte_id']);
+        $this->assertNotNull($d[0]['completado_por']);
+        $this->assertStringNotContainsString('Cordoba', $t);
+        $this->assertSame(200, $this->api('GET', 'operaciones/getDespacho.php?config=1', null, 9803)[0]);
     }
 
     public function testValidaciones(): void

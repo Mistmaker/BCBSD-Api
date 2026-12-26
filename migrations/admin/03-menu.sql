@@ -97,6 +97,7 @@ BEGIN
         ('ADM_PETICION_MATERIALES_GESTIONAR', 'Dir. Administrativa', 'Gestión', 51, NULL, NULL, '{Servicios generales}'),
         -- Operaciones
         ('OPE_PARTES_ESTADISTICAS', 'Operaciones', 'Panel', 10, 'Panel', 'Estadística de partes', '{Partes de servicio}'),
+        ('OPE_DESPACHO', 'Operaciones', 'Partes de servicio', 5, 'Despacho de emergencias', NULL, '{Partes de servicio}'),
         ('OPE_PARTES', 'Operaciones', 'Partes de servicio', 10, 'Partes de servicio', NULL, '{Partes de servicio}'),
         ('OPE_PARTE_REGISTRAR', 'Operaciones', 'Partes de servicio', 11, NULL, NULL, '{Partes de servicio}'),
         ('OPE_PARTE_ANULAR', 'Operaciones', 'Partes de servicio', 12, NULL, NULL, '{Partes de servicio}'),
