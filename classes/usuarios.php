@@ -169,3 +169,16 @@ function usrProtegerAdministrador(Database $db, bool $actualEsAdmin, int $usuari
         throw new ValidacionException('Solo un administrador del sistema puede cambiar a otro administrador o asignar ese acceso');
     }
 }
+
+/** Igual, para perfiles: lo que hace de administrador a un perfil es su nombre, por eso se llama antes y después de guardarlo. */
+function usrProtegerPerfilAdministrador(Database $db, bool $actualEsAdmin, int $perfilId): void
+{
+    if ($actualEsAdmin) {
+        return;
+    }
+    $db->query('SELECT admin.fn_perfil_es_administrador(:p) AS admin');
+    $db->bind(':p', $perfilId);
+    if ($db->single()['admin'] ?? false) {
+        throw new ValidacionException('Solo un administrador del sistema puede crear o cambiar un perfil de administrador');
+    }
+}

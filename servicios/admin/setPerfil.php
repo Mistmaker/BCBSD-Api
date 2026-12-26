@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../classes/usuarios.php';
 // POST -> crea; PUT (con perfil_id) -> edita: { perfil_nombre, perfil_descripcion, perfil_estado, roles: [rol_id...] }
 // Los usuarios del perfil reciben (o pierden) estos privilegios de inmediato, sin tocar sus privilegios adicionales.
 // Privilegio: SIS_PERFIL_GESTIONAR. No se puede dejar sin administración de perfiles el propio perfil del usuario conectado.
+// Los perfiles de administrador (SIS_PERFILES_ADMINISTRADOR) solo los crea o cambia un administrador del sistema.
 $metodo = apiMetodo(['POST', 'PUT']);
 $p = apiCuerpoJson();
 $db = null;
@@ -26,6 +27,8 @@ try {
     $roles = usrRolesValidos($db, (array) prop($p, 'roles', []));
     $db->beginTransaction();
     $id = (int) prop($p, 'perfil_id', 0);
+    $esAdmin = usrEsAdministrador($db, $actual);
+    usrProtegerPerfilAdministrador($db, $esAdmin, $id);
     $db->query('SELECT perfil_id FROM admin.tb_perfiles WHERE upper(trim(perfil_nombre)) = :n AND perfil_id <> :id LIMIT 1');
     $db->bind(':n', $nombre);
     $db->bind(':id', $id);
@@ -50,6 +53,7 @@ try {
         jsonResponse(['error' => 'Perfil no encontrado'], 404);
     }
     $id = (int) $fila['perfil_id'];
+    usrProtegerPerfilAdministrador($db, $esAdmin, $id); // con el nombre nuevo
     $db->query('DELETE FROM admin.tb_perfil_rol WHERE fk_perfil_id = :id');
     $db->bind(':id', $id);
     $db->execute();

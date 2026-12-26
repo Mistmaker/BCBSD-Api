@@ -287,4 +287,46 @@ final class UsuariosApiTest extends TestCase
             self::$pdo->exec("UPDATE admin.tb_usuarios SET fk_perfil_id = $sinPerfil WHERE usuario_id IN (9401, 9402)");
         }
     }
+
+    public function testSoloUnAdministradorCambiaPerfilesYPrivilegiosDeAdministrador(): void
+    {
+        $sinPerfil = (int) self::$pdo->query("SELECT perfil_id FROM admin.tb_perfiles WHERE perfil_nombre = 'SIN PERFIL'")->fetchColumn();
+        $perfilAdmin = (int) self::$pdo->query('SELECT min(perfil_id) FROM admin.tb_perfiles WHERE admin.fn_perfil_es_administrador(perfil_id)')->fetchColumn();
+        $antes = self::$pdo->query("SELECT param_key, param_value FROM admin.tb_params WHERE param_key IN ('SIS_ADMINISTRADORES', 'SIS_PERFILES_ADMINISTRADOR')")
+            ->fetchAll(PDO::FETCH_KEY_PAIR);
+        $parametro = fn(string $k, string $v) => self::$pdo->prepare('UPDATE admin.tb_params SET param_value = ? WHERE param_key = ?')->execute([$v, $k]);
+        $rechaza = function (array $respuesta): void {
+            $this->assertSame(422, $respuesta[0], $respuesta[2]);
+            $this->assertStringContainsString('Solo un administrador', $respuesta[1]['msg']);
+        };
+        $rolesDe = fn(string $tabla, string $col, int $id) => self::$pdo->query("SELECT fk_rol_id FROM admin.$tabla WHERE $col = $id ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN);
+        try {
+            // 9401 gestiona perfiles y privilegios pero no es administrador; 9403 sí lo es
+            $parametro('SIS_ADMINISTRADORES', $antes['SIS_ADMINISTRADORES'] . '|9403');
+            $parametro('SIS_PERFILES_ADMINISTRADOR', $antes['SIS_PERFILES_ADMINISTRADOR'] . '|JEFATURA DE PRUEBA');
+            $rolesPerfil = $rolesDe('tb_perfil_rol', 'fk_perfil_id', $perfilAdmin);
+            $rechaza($this->api('POST', 'admin/setPerfil.php', ['perfil_nombre' => 'Jefatura de prueba', 'roles' => []]));
+            [$st, $r, $t] = $this->api('POST', 'admin/setPerfil.php', ['perfil_nombre' => 'Perfil común de prueba', 'roles' => []]);
+            $this->assertSame(201, $st, $t);
+            $propio = (int) $r['id'];
+            self::$pdo->exec("UPDATE admin.tb_usuarios SET fk_perfil_id = $propio WHERE usuario_id = 9401");
+            $rechaza($this->api('PUT', 'admin/setPerfil.php', ['perfil_id' => $propio, 'perfil_nombre' => 'Jefatura de prueba', 'roles' => []]));
+            $rechaza($this->api('PUT', 'admin/setPerfil.php', ['perfil_id' => $perfilAdmin, 'perfil_nombre' => 'Otro nombre', 'roles' => []]));
+            $this->assertSame($rolesPerfil, $rolesDe('tb_perfil_rol', 'fk_perfil_id', $perfilAdmin));
+            $rechaza($this->api('POST', 'auth/setPrivilegios.php', ['usuario_id' => 9403, 'roles' => [$this->rol('SIS_USUARIOS')]]));
+            $this->assertSame([], $rolesDe('tb_usuario_rol', 'fk_usuario_id', 9403));
+
+            // Un administrador sí puede
+            $parametro('SIS_ADMINISTRADORES', $antes['SIS_ADMINISTRADORES'] . '|9401|9403');
+            [$st, , $t] = $this->api('PUT', 'admin/setPerfil.php', ['perfil_id' => $propio, 'perfil_nombre' => 'Jefatura de prueba', 'roles' => []]);
+            $this->assertSame(200, $st, $t);
+            [$st, , $t] = $this->api('POST', 'auth/setPrivilegios.php', ['usuario_id' => 9403, 'roles' => []]);
+            $this->assertSame(200, $st, $t);
+        } finally {
+            foreach ($antes as $k => $v) {
+                $parametro($k, $v);
+            }
+            self::$pdo->exec("UPDATE admin.tb_usuarios SET fk_perfil_id = $sinPerfil WHERE usuario_id = 9401");
+        }
+    }
 }
