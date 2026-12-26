@@ -4,7 +4,7 @@ $auth = requireAuth();
 require_once __DIR__ . '/../../classes/usuarios.php';
 // POST { usuario_id, roles: [rol_id...] } -> privilegios ADICIONALES del usuario (además de los de su perfil).
 // Los que ya vienen del perfil no se guardan aparte. Privilegio: SIS_USUARIO_PRIVILEGIOS.
-// Nadie puede quitarse a sí mismo la asignación de privilegios.
+// Nadie puede quitarse a sí mismo la asignación de privilegios. Los de un administrador solo los cambia otro administrador.
 apiMetodo(['POST', 'PUT']);
 $r = apiCuerpoJson();
 $db = null;
@@ -21,6 +21,7 @@ try {
         $db->cancelTransaction();
         jsonResponse(['error' => 'Usuario no encontrado'], 404);
     }
+    usrProtegerAdministrador($db, usrEsAdministrador($db, (int) $actual), $usuarioId);
     $db->query('DELETE FROM admin.tb_usuario_rol WHERE fk_usuario_id = :u');
     $db->bind(':u', $usuarioId);
     $db->execute();
