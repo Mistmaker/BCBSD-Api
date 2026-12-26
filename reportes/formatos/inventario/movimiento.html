@@ -1,0 +1,20 @@
+{{anulado_html}}
+<div class="title-single" style="text-align:center;margin:2mm 0 1mm;">{{institucion}}</div>
+<div class="title-single" style="text-align:center;margin-bottom:4mm;">ACTA DE {{tipo}} &nbsp;&nbsp; {{codigo}}</div>
+<table style="width:100%;font-size:10px;">
+    <tr><td style="width:50%;"><b>Fecha:</b> {{fecha}}</td><td style="width:50%;"><b>Estado:</b> {{estado}}</td></tr>
+    <tr><td style="width:50%;"><b>Sale de:</b> {{origen}}</td><td style="width:50%;"><b>Entra a:</b> {{destino}}</td></tr>
+    <tr><td style="width:50%;"><b>Motivo:</b> {{motivo}}</td><td style="width:50%;"><b>Comprobante:</b> {{referencia}}</td></tr>
+</table>
+<table class="t" style="margin-top:3mm;">
+    <tr><th style="width:5%;">N.º</th><th style="width:12%;">CÓDIGO</th><th style="width:33%;">PRODUCTO</th><th style="width:20%;">LOTE / CADUCIDAD</th><th style="width:10%;">CANTIDAD</th><th style="width:10%;">COSTO</th><th style="width:10%;">TOTAL</th></tr>
+    {{filas_html}}
+    <tr><td colspan="6" style="text-align:right;"><b>TOTAL</b></td><td style="text-align:right;"><b>{{total}}</b></td></tr>
+</table>
+{{observaciones_html}}
+<table style="width:100%;margin-top:22mm;">
+    <tr>
+        <td style="width:50%;"><div class="firma">______________________________<br>{{entrega_nombre}}<br><b>{{entrega_cargo}}</b><br><b>ENTREGA</b></div></td>
+        <td style="width:50%;"><div class="firma">______________________________<br>{{recibe_nombre}}<br><b>{{recibe_cargo}}</b><br><b>RECIBE</b></div></td>
+    </tr>
+</table>

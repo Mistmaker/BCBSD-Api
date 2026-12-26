@@ -18,7 +18,7 @@ ALTER TABLE admin.tb_roles ADD COLUMN IF NOT EXISTS rol_estado text;
 
 -- 2. Orden de los módulos
 UPDATE admin.tb_modulos m SET modulo_orden = v.orden
-  FROM (VALUES ('Dir. Administrativa', 10), ('Operaciones', 20), ('Subjefatura', 30), ('Archivo', 40), ('Gestión documental', 50), ('Administración', 90)) AS v(nombre, orden)
+  FROM (VALUES ('Dir. Administrativa', 10), ('Operaciones', 20), ('Subjefatura', 30), ('Archivo', 40), ('Inventario', 35), ('Gestión documental', 50), ('Administración', 90)) AS v(nombre, orden)
  WHERE m.modulo_nombre = v.nombre AND m.modulo_orden = 100;
 
 -- 3. Grupos (submódulos) nuevos, buscados por módulo y nombre
@@ -42,6 +42,7 @@ UPDATE admin.tb_submodulos s SET submodulo_orden = v.orden, submodulo_menu = v.m
                ('Subjefatura', 'Voluntarios', 30, 'GRUPO'),
                ('Gestión documental', 'Panel', 10, 'DIRECTO'), ('Gestión documental', 'Documentos', 20, 'GRUPO'),
                ('Gestión documental', 'Parámetros', 30, 'GRUPO'),
+               ('Inventario', 'Panel', 10, 'DIRECTO'), ('Inventario', 'Movimientos', 20, 'GRUPO'), ('Inventario', 'Parámetros', 30, 'GRUPO'),
                ('Administración', 'Usuarios y perfiles', 10, 'GRUPO'), ('Administración', 'Parámetros', 20, 'GRUPO')) AS v(modulo, nombre, orden, menu)
   JOIN admin.tb_modulos m ON m.modulo_nombre = v.modulo
  WHERE s.fk_modulo_id = m.modulo_id AND s.submodulo_nombre = v.nombre AND s.submodulo_orden = 100;
@@ -108,6 +109,16 @@ BEGIN
         ('SBJ_VOLUNTARIOS', 'Subjefatura', 'Voluntarios', 10, 'Voluntarios', NULL, '{Voluntarios}'),
         ('SBJ_UBV_ACTIVIDADES', 'Subjefatura', 'Voluntarios', 20, 'Actividades', 'Actividades de voluntarios', '{Voluntarios}'),
         ('SBJ_UBV_EVENTOS', 'Subjefatura', 'Voluntarios', 30, 'Eventos', 'Eventos de voluntarios', '{Voluntarios}'),
+        -- Inventario
+        ('INV_EXISTENCIAS', 'Inventario', 'Panel', 10, 'Panel', NULL, '{Panel}'),
+        ('INV_MOVIMIENTOS', 'Inventario', 'Movimientos', 10, 'Ingresos y egresos', NULL, '{Movimientos}'),
+        ('INV_MOVIMIENTO_REGISTRAR', 'Inventario', 'Movimientos', 11, NULL, NULL, '{Movimientos}'),
+        ('INV_AJUSTAR', 'Inventario', 'Movimientos', 12, NULL, NULL, '{Movimientos}'),
+        ('INV_KARDEX', 'Inventario', 'Movimientos', 20, 'Kardex', NULL, '{Movimientos}'),
+        ('INV_PRODUCTOS', 'Inventario', 'Parámetros', 10, 'Productos', NULL, '{Parámetros}'),
+        ('INV_PRODUCTO_GESTIONAR', 'Inventario', 'Parámetros', 11, NULL, NULL, '{Parámetros}'),
+        ('INV_BODEGAS', 'Inventario', 'Parámetros', 20, 'Bodegas', NULL, '{Parámetros}'),
+        ('INV_BODEGA_GESTIONAR', 'Inventario', 'Parámetros', 21, NULL, NULL, '{Parámetros}'),
         -- Administración del sistema
         ('DOC_BANDEJA', 'Gestión documental', 'Panel', 10, 'Panel', 'Bandejas de documentos', '{Panel}'),
         ('DOC_REDACTAR', 'Gestión documental', 'Documentos', 10, NULL, NULL, '{Documentos}'),

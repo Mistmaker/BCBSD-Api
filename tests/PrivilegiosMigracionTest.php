@@ -24,7 +24,7 @@ final class PrivilegiosMigracionTest extends TestCase
         }
         // Códigos devueltos por funciones (p. ej. mantPermisoOrden)
         foreach (glob($raiz . '/classes/*.php') as $f) {
-            preg_match_all("/'((?:ADM|MANT|SBJ|OPE|TTHH)_[A-Z0-9_]+)'/", file_get_contents($f), $c);
+            preg_match_all("/'((?:ADM|MANT|SBJ|OPE|TTHH|INV)_[A-Z0-9_]+)'/", file_get_contents($f), $c);
             $codigos = array_merge($codigos, $c[1]);
         }
         $codigos = array_unique($codigos);
