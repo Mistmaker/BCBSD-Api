@@ -114,6 +114,7 @@ BEGIN
         ('INV_MOVIMIENTOS', 'Inventario', 'Movimientos', 10, 'Ingresos y egresos', NULL, '{Movimientos}'),
         ('INV_MOVIMIENTO_REGISTRAR', 'Inventario', 'Movimientos', 11, NULL, NULL, '{Movimientos}'),
         ('INV_AJUSTAR', 'Inventario', 'Movimientos', 12, NULL, NULL, '{Movimientos}'),
+        ('INV_EGRESO_IMPORTAR', 'Inventario', 'Movimientos', 15, 'Egresos de bodega general', NULL, '{Movimientos}'),
         ('INV_KARDEX', 'Inventario', 'Movimientos', 20, 'Kardex', NULL, '{Movimientos}'),
         ('INV_PRODUCTOS', 'Inventario', 'Parámetros', 10, 'Productos', NULL, '{Parámetros}'),
         ('INV_PRODUCTO_GESTIONAR', 'Inventario', 'Parámetros', 11, NULL, NULL, '{Parámetros}'),

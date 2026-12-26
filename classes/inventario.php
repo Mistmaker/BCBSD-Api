@@ -11,7 +11,7 @@ const INV_TIPOS = ['INGRESO' => 'ING', 'EGRESO' => 'EGR', 'TRANSFERENCIA' => 'TR
 const INV_TIPOS_PRODUCTO = ['MEDICAMENTO', 'DISPOSITIVO MÉDICO', 'MATERIAL', 'OTRO'];
 const INV_TIPOS_BODEGA = ['GENERAL', 'ESTACION', 'UNIDAD'];
 /** Privilegios que permiten leer las listas del módulo */
-const INV_LECTURA = ['INV_EXISTENCIAS', 'INV_MOVIMIENTOS', 'INV_MOVIMIENTO_REGISTRAR', 'INV_KARDEX', 'INV_PRODUCTOS', 'INV_BODEGAS'];
+const INV_LECTURA = ['INV_EXISTENCIAS', 'INV_MOVIMIENTOS', 'INV_MOVIMIENTO_REGISTRAR', 'INV_KARDEX', 'INV_PRODUCTOS', 'INV_BODEGAS', 'INV_EGRESO_IMPORTAR'];
 
 function invTexto($v, bool $mayusculas = false): ?string
 {
@@ -346,12 +346,12 @@ function invDocumentoConfirmar(Database $db, int $id, int $usuario): array
     if ($doc['documento_estado'] !== 'BORRADOR') {
         throw new ValidacionException('El movimiento ya está ' . mb_strtolower($doc['documento_estado']));
     }
-    if ($doc['documento_tipo'] === 'INGRESO' && $doc['motivo_pide_referencia']) {
-        // El mismo comprobante no entra dos veces a la misma bodega
-        $k = "{$doc['fk_motivo_id']}|{$doc['documento_referencia']}|{$doc['fk_bodega_destino_id']}";
+    if ($doc['documento_tipo'] === 'INGRESO' && $doc['motivo_pide_referencia'] && !$doc['documento_externo_id']) {
+        // El mismo comprobante no entra dos veces a la misma bodega en el año (la numeración se reinicia); lo importado se controla por su id
+        $k = "{$doc['documento_anio']}|{$doc['fk_motivo_id']}|{$doc['documento_referencia']}|{$doc['fk_bodega_destino_id']}";
         invFilas($db, 'SELECT pg_advisory_xact_lock(hashtext(:k))', [':k' => "inventario.referencia.$k"]);
         $otro = invFilas($db, "SELECT documento_codigo FROM inventario.tb_documentos WHERE documento_estado = 'CONFIRMADO' AND fk_motivo_id = :m
-                                AND documento_referencia = :r AND fk_bodega_destino_id = :b LIMIT 1", [':m' => $doc['fk_motivo_id'], ':r' => $doc['documento_referencia'], ':b' => $doc['fk_bodega_destino_id']]);
+                                AND documento_referencia = :r AND fk_bodega_destino_id = :b AND documento_anio = :a LIMIT 1", [':a' => $doc['documento_anio'], ':m' => $doc['fk_motivo_id'], ':r' => $doc['documento_referencia'], ':b' => $doc['fk_bodega_destino_id']]);
         if ($otro) {
             throw new ValidacionException("El comprobante {$doc['documento_referencia']} ya ingresó a esta bodega con {$otro[0]['documento_codigo']}");
         }
