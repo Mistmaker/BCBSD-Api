@@ -12,7 +12,7 @@ Reglas = validaciones de los triggers `validations_on_before` / `actions_on_afte
 | `resources` | 26 | 14 | 3 |
 | `permisos` | 20 | 18 | 0 |
 | `admin` | 17 | 11 | 4 |
-| `subjefatura` | 16 | 21 | 0 |
+| `subjefatura` | 16 | 21 | 1 |
 | `recaudacion` | 10 | 12 | 0 |
 | `planificacion` | 5 | 0 | 0 |
 | `servicios` | 4 | 2 | 0 |
@@ -353,7 +353,7 @@ Reglas = validaciones de los triggers `validations_on_before` / `actions_on_afte
 | `tb_flotasvehiculares` | 22 |  | `logistica.tb_unidades`, `resources.tb_codigosinstitucionales`, `tthh.tb_conductores`, `tthh.tb_estaciones` … | Registro incorrecto, el kilometraje de salida no debe ser mayor al kilometraje de llegada |
 | `tb_guardia_turnos` | 7 |  | `subjefatura.tb_guardias`, `tthh.tb_tropas` |  |
 | `tb_guardias` | 15 |  | `tthh.tb_distributivo_peloton`, `tthh.tb_personal`, `tthh.tb_personal_puestos` | Error en el registro, no se puede aperturar una guardia para días futuros. Favor revise la; No se puede aperturar la guardia del % para este pelotón; actualmente otro pelotón ha aper; Ya se ha ingresado este registro, favor actualice su navegador y busque la guardia ingresa (+1) |
-| `tb_insumosaph` | 8 |  | `tthh.tb_personal` |  |
+| `tb_insumosaph` | 8 | ✅ | `tthh.tb_personal` |  |
 | `tb_inventario_insumosaph` | 11 |  | `tthh.tb_bodegas`, `tthh.tb_personal`, `tthh.tb_personal_puestos` |  |
 | `tb_libronovedades` | 14 |  | `subjefatura.tb_guardias`, `tthh.tb_personal`, `tthh.tb_tropas` | Error en el registro, no es posible ingresar un registro con una fecha futura. Favor revis; Ya se ha ingresado este registro.Este mensaje de validación se debe a que ya se ha ingresa |
 | `tb_movimientos_inventarioaph` | 11 |  | `subjefatura.tb_insumosaph`, `subjefatura.tb_inventario_insumosaph`, `tthh.tb_personal` |  |

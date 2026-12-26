@@ -195,13 +195,13 @@ Generado del código de `Mistmaker/BCBSD-Legado` (rutas `.state()` de AngularJS)
 | ⬜ | `src.selfinspections` | `/selfinspections` | `system/views/permits/selfinspections.html` |  |
 | ⬜ | `src.taxes` | `/taxes` | `system/views/permits/taxes.html` |  |
 | — | `subjefature` | `/subjefature` | `system/views/user/tps.html` | Contenedor del menú / inicio de sesión |
-| ⬜ | `subjefature.aph` | `/aph` | `` | Insumos y stock APH (hojas de ruta APH sí existen) |
-| ⬜ | `subjefature.aph.inventorysupplycontrol` | `/supplycontrol/:id/inventory` | `system/views/subjefature/aph/inventorySupply.html` | Insumos y stock APH (hojas de ruta APH sí existen) |
-| ⬜ | `subjefature.aph.supplies` | `/supplies` | `system/views/subjefature/aph/supplies.html` | Insumos y stock APH (hojas de ruta APH sí existen) |
-| ⬜ | `subjefature.aph.suppliesstations` | `/suppliesstations` | `system/views/subjefature/aph/suppliesstations.html` | Insumos y stock APH (hojas de ruta APH sí existen) |
-| ⬜ | `subjefature.aph.suppliesstock` | `/suppliesstock` | `system/views/subjefature/aph/suppliesstock.html` | Insumos y stock APH (hojas de ruta APH sí existen) |
-| ⬜ | `subjefature.aph.suppliesstockstations` | `/suppliesstations/:id/stock` | `system/views/subjefature/aph/suppliesstockstations.html` | Insumos y stock APH (hojas de ruta APH sí existen) |
-| ⬜ | `subjefature.aph.supplycontrol` | `/supplycontrol` | `system/views/subjefature/aph/supplycontrol.html` | Insumos y stock APH (hojas de ruta APH sí existen) |
+| ✅ | `subjefature.aph` | `/aph` | `` | Inventario: productos, bodegas, ingresos y egresos, existencias y kardex |
+| ✅ | `subjefature.aph.inventorysupplycontrol` | `/supplycontrol/:id/inventory` | `system/views/subjefature/aph/inventorySupply.html` | Inventario: productos, bodegas, ingresos y egresos, existencias y kardex |
+| ✅ | `subjefature.aph.supplies` | `/supplies` | `system/views/subjefature/aph/supplies.html` | Inventario: productos, bodegas, ingresos y egresos, existencias y kardex |
+| ✅ | `subjefature.aph.suppliesstations` | `/suppliesstations` | `system/views/subjefature/aph/suppliesstations.html` | Inventario: productos, bodegas, ingresos y egresos, existencias y kardex |
+| ✅ | `subjefature.aph.suppliesstock` | `/suppliesstock` | `system/views/subjefature/aph/suppliesstock.html` | Inventario: productos, bodegas, ingresos y egresos, existencias y kardex |
+| ✅ | `subjefature.aph.suppliesstockstations` | `/suppliesstations/:id/stock` | `system/views/subjefature/aph/suppliesstockstations.html` | Inventario: productos, bodegas, ingresos y egresos, existencias y kardex |
+| ✅ | `subjefature.aph.supplycontrol` | `/supplycontrol` | `system/views/subjefature/aph/supplycontrol.html` | Inventario: productos, bodegas, ingresos y egresos, existencias y kardex |
 | ⬜ | `subjefature.binnacle` | `/binnacle` | `system/views/subjefature/binnacle.html` |  |
 | 🟡 | `subjefature.causes` | `/causes` | `system/views/subjefature/causes.html` | Catálogos de partes (naturaleza/causas en migración) |
 | ✅ | `subjefature.detailParts` | `/parts/:id` | `system/views/subjefature/detailParts.html` | Operaciones > Partes |
@@ -328,7 +328,7 @@ Generado del código de `Mistmaker/BCBSD-Legado` (rutas `.state()` de AngularJS)
 |---|---|---|---|---|
 | — | `main` | `/` | `app/src/views/main/tps.html` | Contenedor del menú / inicio de sesión |
 | — | `main` | `/` | `subjefatura/views/main/login.html` | Contenedor del menú / inicio de sesión |
-| ⬜ | `main.aphsupplies` | `aph/supplies` | `subjefatura/views/module/aphsupplies.html` |  |
+| ✅ | `main.aphsupplies` | `aph/supplies` | `subjefatura/views/module/aphsupplies.html` | Inventario > Existencias |
 | ⬜ | `main.binnacle` | `binnacle` | `app/src/views/subjefature/binnacle.html` |  |
 | ✅ | `main.detailPart` | `part/:id/view` | `subjefatura/views/module/newPart.html` | Operaciones > Partes |
 | — | `main.e403` | `e403` | `app/src/views/main/e403.html` | Página de error |

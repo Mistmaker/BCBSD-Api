@@ -37,9 +37,9 @@ qué pantallas, tablas, reglas y reportes existen, y qué ya está migrado.
 ## 2. Estado frente al sistema nuevo
 
 Conteo de `pantallas.md`:
-- **47** existen;
+- **55** existen;
 - **46** están parciales;
-- **312** están pendientes;
+- **304** están pendientes;
 - **50** no aplican (contenedores de menú, login, errores).
 
 Lo pendiente se concentra en Prevención, Talento Humano y Financiero.
@@ -51,7 +51,8 @@ Lo pendiente se concentra en Prevención, Talento Humano y Financiero.
 | Logística: documentación electrónica | 4 + portal | Gestión documental | 🟡 Fase 1a hecha; el anterior tenía firmas y destinatarios (`documentacion_electronica_*`) |
 | Logística: sala de capacitaciones | 2 | — | ⬜ Reserva con control de cruce de horarios (`salacapacitaciones`) |
 | Subjefatura: partes, catálogos, guardias | 12 + portal | Operaciones / Subjefatura | ✅ Partes / 🟡 Guardias y catálogos |
-| Subjefatura: bitácora (libro de novedades), seguimiento, insumos APH | 10 + portal | — | ⬜ (`libronovedades`, `insumosaph`, `inventario_insumosaph`, `movimientos_inventarioaph`, `parte_has_insumos`) |
+| Subjefatura: insumos APH | 8 | Inventario (productos, bodegas, ingresos y egresos, existencias, kardex) | ✅ (`insumosaph` se importa como catálogo de productos; las existencias inician con un conteo) |
+| Subjefatura: bitácora (libro de novedades), seguimiento | 2 + portal | — | ⬜ (`libronovedades`, `parte_has_insumos`) |
 | TTHH: distributivo, pelotones, estaciones | 6 | Operaciones | ✅ |
 | TTHH: personal, puestos, direcciones | 12 | Importados (`tb_personal`, `tb_puestos`, `tb_direcciones`) | 🟡 Sin pantalla de ficha del personal |
 | TTHH: vacaciones y permisos | 5 + portal | Ajuste de saldo (API) | 🟡 Falta solicitud, aprobación y generación anual |
@@ -127,7 +128,7 @@ Están en los triggers de cada esquema (`tablas.md`, columna "Reglas"). Las prin
 
 ## 5. Orden sugerido (lo que más usa la operación diaria)
 
-1. **Subjefatura**: libro de novedades (bitácora de guardia), insumos APH e inventario; completa lo operativo que ya existe.
+1. **Subjefatura**: libro de novedades (bitácora de guardia); completa lo operativo que ya existe.
 2. **TTHH básico**: ficha del personal, solicitud y aprobación de permisos y vacaciones, asistencia biométrica.
 3. **Prevención y permisos de funcionamiento** con recaudación. Es el módulo más grande (≈ 150 pantallas entre interno y portal ciudadano) y el que más trámites tiene con la ciudadanía.
 4. **Logística restante**: herramientas menores, revisión vehicular, sala de capacitaciones y archivo completo.
