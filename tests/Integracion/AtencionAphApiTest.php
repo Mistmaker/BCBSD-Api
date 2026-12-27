@@ -240,6 +240,9 @@ final class AtencionAphApiTest extends TestCase
         $this->assertStringNotContainsString('ya está registrado', implode($r[0]['avisos']), 'el de una hoja anulada se puede volver a usar');
         $this->assertStringContainsString('ya está registrado', implode($r[1]['avisos']));
         $this->assertStringContainsString('número de formulario', implode($r[2]['faltantes']));
+        foreach ($r as $x) {
+            $this->assertSame(200, $this->accion($x['id'], 'ANULAR', 'Prueba', 9872)[0]);
+        }
 
         // El orden de una hoja anulada no se reutiliza
         [, $r] = $this->api('POST', 'servicios/aph/setAtencion.php', $this->hoja());
@@ -248,7 +251,7 @@ final class AtencionAphApiTest extends TestCase
 
     public function testSinStockCierraIgualYQuedaPendiente(): void
     {
-        [, $r] = $this->api('POST', 'servicios/aph/setAtencion.php', $this->hoja(['insumos' => [['fk_producto_id' => 9871, 'insumo_cantidad' => 4], ['fk_producto_id' => 9872, 'insumo_cantidad' => 50]]]));
+        [, $r] = $this->api('POST', 'servicios/aph/setAtencion.php', $this->hoja(['atencion_formulario' => '0098712', 'insumos' => [['fk_producto_id' => 9871, 'insumo_cantidad' => 4], ['fk_producto_id' => 9872, 'insumo_cantidad' => 50]]]));
         $antes = [$this->stock(9871), $this->stock(9872, 9871), $this->stock(9872, 9872)];
         $this->subir($r['id']);
         [$c, $x, $t] = $this->accion($r['id'], 'CERRAR');
