@@ -150,3 +150,35 @@ function usrNoBloquearse(Database $db, int $usuarioActual, string $codigo, strin
         throw new ValidacionException($mensaje);
     }
 }
+
+/** ¿El usuario es administrador del sistema? (parámetros SIS_ADMINISTRADORES y SIS_PERFILES_ADMINISTRADOR) */
+function usrEsAdministrador(Database $db, int $usuarioId): bool
+{
+    $db->query('SELECT admin.fn_es_administrador(:u) AS admin');
+    $db->bind(':u', $usuarioId);
+    return (bool) ($db->single()['admin'] ?? false);
+}
+
+/**
+ * Solo un administrador cambia a otro administrador o convierte a alguien en administrador; si no, quien gestiona usuarios
+ * podría tomar la cuenta de uno. $actualEsAdmin se consulta ANTES de guardar: el cambio puede ser sobre el propio usuario.
+ */
+function usrProtegerAdministrador(Database $db, bool $actualEsAdmin, int $usuarioId): void
+{
+    if (!$actualEsAdmin && usrEsAdministrador($db, $usuarioId)) {
+        throw new ValidacionException('Solo un administrador del sistema puede cambiar a otro administrador o asignar ese acceso');
+    }
+}
+
+/** Igual, para perfiles: lo que hace de administrador a un perfil es su nombre, por eso se llama antes y después de guardarlo. */
+function usrProtegerPerfilAdministrador(Database $db, bool $actualEsAdmin, int $perfilId): void
+{
+    if ($actualEsAdmin) {
+        return;
+    }
+    $db->query('SELECT admin.fn_perfil_es_administrador(:p) AS admin');
+    $db->bind(':p', $perfilId);
+    if ($db->single()['admin'] ?? false) {
+        throw new ValidacionException('Solo un administrador del sistema puede crear o cambiar un perfil de administrador');
+    }
+}
