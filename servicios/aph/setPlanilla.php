@@ -43,6 +43,9 @@ try {
                 throw new ValidacionException('La planilla ya fue presentada: reábrala para corregirla');
             }
             $d = sppatPlanillaValidar($p);
+            if ($otra = sppatFormularioOcupado($db, $d['cab']['planilla_formulario'], $id)) {
+                throw new ValidacionException("El formulario {$d['cab']['planilla_formulario']} ya está en otra planilla ($otra)");
+            }
             invEjecutar($db, 'UPDATE aph.tb_planillas SET ' . implode(', ', array_map(fn($c) => "$c = :$c", array_keys($d['cab']))) . ', fk_usuario_actualiza = :u_, planilla_actualizado = now() WHERE planilla_id = :id_',
                 array_combine(array_map(fn($c) => ":$c", array_keys($d['cab'])), array_values($d['cab'])) + [':u_' => $usuario, ':id_' => $id]);
             invEjecutar($db, 'DELETE FROM aph.tb_planillas_detalle WHERE fk_planilla_id = :id', [':id' => $id]);

@@ -137,7 +137,7 @@ final class AtencionAphApiTest extends TestCase
 
     private function hoja(array $cambios = []): array
     {
-        return $cambios + ['fk_parte_id' => 9871, 'fk_vehiculo_id' => 9871, 'paciente_tipo_documento' => 'CEDULA', 'paciente_documento' => '1710034065', 'paciente_primer_apellido' => 'UNO', 'paciente_primer_nombre' => 'ANA',
+        return $cambios + ['fk_parte_id' => 9871, 'atencion_formulario' => '0098711', 'fk_vehiculo_id' => 9871, 'paciente_tipo_documento' => 'CEDULA', 'paciente_documento' => '1710034065', 'paciente_primer_apellido' => 'UNO', 'paciente_primer_nombre' => 'ANA',
             'paciente_sexo' => 'MUJER', 'paciente_edad' => 30, 'paciente_edad_unidad' => 'AÑOS', 'despacho_fecha' => '2025-05-10', 'despacho_hora' => '10:05', 'atencion_fecha' => '2025-05-10', 'atencion_hora' => '10:15',
             'destino_atendido_lugar' => true, 'marcas' => ['TRAUMA' => true, 'ACCIDENTE' => true, 'SPPAT' => 'ABC-1234'],
             'signos' => [['signo_hora' => '10:16', 'signo_tas' => 120, 'signo_tad' => 80, 'signo_fr' => 18, 'signo_temperatura' => 36.5, 'glasgow_ocular' => 4, 'glasgow_verbal' => 5, 'glasgow_motor' => 6]],
@@ -204,7 +204,7 @@ final class AtencionAphApiTest extends TestCase
         [, $p] = $this->api('GET', "servicios/aph/getSppat.php?id=$pid");
         $detalle = array_column($p['detalle'], 'detalle_valor', 'detalle_descripcion');
         $this->assertEquals([20.57, 0.93, null], [$detalle['ARRANQUE'], $detalle['GASA'], $detalle['SUERO PRUEBA']]);
-        $this->assertSame('PRUEBA-PA-9871-P1', $p['planilla_formulario']);
+        $this->assertSame('0098711', $p['planilla_formulario'], 'el número impreso, con sus ceros');
         $this->assertContains('la fecha de nacimiento del paciente', $p['faltantes']);
         [$c, $r] = $this->api('PUT', 'servicios/aph/setPlanilla.php', ['accion' => 'PRESENTAR'] + $p);
         $this->assertSame(422, $c);
@@ -232,9 +232,18 @@ final class AtencionAphApiTest extends TestCase
             $this->assertContains($a, $acciones);
         }
 
+        // Número de formulario: repetido avisa; con SPPAT es obligatorio
+        $r = [];
+        foreach (['0098711', '0098711', null] as $n) {
+            $r[] = $this->api('POST', 'servicios/aph/setAtencion.php', $this->hoja(['atencion_formulario' => $n]))[1];
+        }
+        $this->assertStringNotContainsString('ya está registrado', implode($r[0]['avisos']), 'el de una hoja anulada se puede volver a usar');
+        $this->assertStringContainsString('ya está registrado', implode($r[1]['avisos']));
+        $this->assertStringContainsString('número de formulario', implode($r[2]['faltantes']));
+
         // El orden de una hoja anulada no se reutiliza
         [, $r] = $this->api('POST', 'servicios/aph/setAtencion.php', $this->hoja());
-        $this->assertSame(2, $this->api('GET', "servicios/aph/getAtenciones.php?id={$r['id']}")[1]['atencion_orden']);
+        $this->assertSame(5, $this->api('GET', "servicios/aph/getAtenciones.php?id={$r['id']}")[1]['atencion_orden']);
     }
 
     public function testSinStockCierraIgualYQuedaPendiente(): void

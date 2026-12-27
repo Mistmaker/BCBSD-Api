@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS aph.tb_planillas (
     fk_atencion_id integer NOT NULL REFERENCES aph.tb_atenciones(atencion_id),
     planilla_anio integer NOT NULL, planilla_mes integer NOT NULL CHECK (planilla_mes BETWEEN 1 AND 12),
     planilla_reclamo integer NOT NULL,                     -- número de reclamo dentro del mes
-    planilla_formulario text NOT NULL,                     -- número de formulario 002: es el N.º de planilla de la matriz
+    planilla_formulario text,                              -- número impreso en la hoja 002: es el N.º de planilla de la matriz (vacío: falta, no se puede presentar)
     planilla_estado text NOT NULL DEFAULT 'BORRADOR' CHECK (planilla_estado IN ('BORRADOR', 'PRESENTADA', 'ANULADA')),
     evento_fecha date, evento_hora time without time zone, evento_ciudad text,
     planilla_nacimiento date, planilla_cie1 text, planilla_cie2 text,  -- copiados de la hoja; se completan aquí porque la hoja ya está cerrada
@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS aph.tb_planillas (
     planilla_registro timestamp without time zone NOT NULL DEFAULT now()::timestamp(0),
     fk_usuario_actualiza integer REFERENCES admin.tb_usuarios(usuario_id), planilla_actualizado timestamp without time zone, planilla_anulado_motivo text
 );
+ALTER TABLE aph.tb_planillas ALTER COLUMN planilla_formulario DROP NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_planillas_atencion ON aph.tb_planillas (fk_atencion_id) WHERE planilla_estado <> 'ANULADA';
 CREATE UNIQUE INDEX IF NOT EXISTS ux_planillas_reclamo ON aph.tb_planillas (planilla_anio, planilla_mes, planilla_reclamo) WHERE planilla_estado <> 'ANULADA';
 CREATE UNIQUE INDEX IF NOT EXISTS ux_planillas_formulario ON aph.tb_planillas (upper(planilla_formulario)) WHERE planilla_estado <> 'ANULADA';

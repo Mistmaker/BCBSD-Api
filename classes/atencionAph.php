@@ -26,7 +26,7 @@ const APH_LECTURA = ['APH_ATENCIONES', 'APH_ATENCION_REGISTRAR', 'APH_ATENCION_V
  */
 const APH_CAMPOS = [
     'atencion' => [
-        'fk_vehiculo_id' => ['I', 'la ambulancia'],
+        'atencion_formulario' => ['T', 'el número de formulario'], 'fk_vehiculo_id' => ['I', 'la ambulancia'],
         'paciente_tipo_documento' => ['O', 'el tipo de documento', APH_DOCUMENTOS], 'paciente_documento' => ['T', 'el documento'],
         'paciente_primer_apellido' => ['T', 'el apellido'], 'paciente_segundo_apellido' => ['T', 'el apellido'], 'paciente_primer_nombre' => ['T', 'el nombre'], 'paciente_segundo_nombre' => ['T', 'el nombre'],
         'paciente_sexo' => ['O', 'el sexo', ['HOMBRE', 'MUJER']], 'paciente_edad' => ['E', 'la edad', [0, 120]], 'paciente_edad_unidad' => ['O', 'la condición de la edad', ['HORAS', 'DIAS', 'MESES', 'AÑOS', 'IGNORADO']],
@@ -383,6 +383,7 @@ function aphFaltantes(array $d, bool $archivo, array $avisos): array
             $f[] = $texto;
         }
     };
+    $si($c['atencion_formulario'] === null && array_key_exists('SPPAT', $d['marcas']), 'el número de formulario impreso en el papel (lo pide el SPPAT)');
     $si($c['fk_vehiculo_id'] === null, 'la ambulancia');
     $si(!array_intersect(['TRAUMA', 'OBSTETRICO', 'CLINICA', 'SALUD_MENTAL'], array_keys($d['marcas'])), 'el tipo de emergencia');
     $tipo = $c['paciente_tipo_documento'];
@@ -457,7 +458,7 @@ function aphListar(Database $db, int $anio, ?int $mes, array $permisos, int $usu
 {
     $todas = (bool) array_intersect(['APH_ATENCION_VER_TODAS', 'APH_ATENCION_SUPERVISAR'], $permisos);
     $params = $parte ? [':parte' => $parte] : [':a' => sprintf('%d-%02d-01', $anio, $mes ?? 1), ':b' => $mes ? date('Y-m-d', strtotime(sprintf('%d-%02d-01 +1 month', $anio, $mes))) : ($anio + 1) . '-01-01'];
-    return invFilas($db, "SELECT a.atencion_id, a.atencion_orden, a.atencion_estado, COALESCE(a.atencion_fecha, p.parte_fecha)::text AS fecha, to_char(a.atencion_hora, 'HH24:MI') AS hora, a.fk_parte_id, p.parte_numero, p.parte_estado,
+    return invFilas($db, "SELECT a.atencion_id, a.atencion_orden, a.atencion_formulario, a.atencion_estado, COALESCE(a.atencion_fecha, p.parte_fecha)::text AS fecha, to_char(a.atencion_hora, 'HH24:MI') AS hora, a.fk_parte_id, p.parte_numero, p.parte_estado,
                COALESCE(NULLIF(concat_ws(' ', a.paciente_primer_apellido, a.paciente_segundo_apellido, a.paciente_primer_nombre, a.paciente_segundo_nombre), ''), 'NN') AS paciente,
                COALESCE(NULLIF(v.vehiculo_sigla, ''), v.vehiculo_placa) AS ambulancia, e.estacion_nombre, a.atencion_archivo IS NOT NULL AS tiene_archivo, d.documento_estado AS inventario_estado, d.documento_codigo AS inventario_codigo,
                EXISTS (SELECT 1 FROM aph.tb_atencion_marcas m JOIN aph.tb_opciones o ON o.opcion_id = m.fk_opcion_id WHERE m.fk_atencion_id = a.atencion_id AND o.opcion_codigo = 'SPPAT') AS sppat,
@@ -469,7 +470,7 @@ function aphListar(Database $db, int $anio, ?int $mes, array $permisos, int $usu
           LEFT JOIN admin.tb_usuarios u ON u.usuario_id = a.fk_usuario_id LEFT JOIN resources.tb_personas pe ON pe.persona_id = u.fk_persona_id
          WHERE " . ($parte ? 'a.fk_parte_id = :parte' : 'COALESCE(a.atencion_fecha, p.parte_fecha) >= CAST(:a AS date) AND COALESCE(a.atencion_fecha, p.parte_fecha) < CAST(:b AS date)')
         . ($todas ? '' : ' AND (a.fk_usuario_id = :u OR EXISTS (SELECT 1 FROM aph.tb_atencion_equipo q WHERE q.fk_atencion_id = a.atencion_id AND q.fk_personal_id = :pe))')
-        . ' ORDER BY 4 DESC, a.fk_parte_id DESC, a.atencion_orden', $params + ($todas ? [] : [':u' => $usuario, ':pe' => $personal]));
+        . ' ORDER BY fecha DESC, a.fk_parte_id DESC, a.atencion_orden', $params + ($todas ? [] : [':u' => $usuario, ':pe' => $personal]));
 }
 
 /** Convierte lo que devuelve PDO (textos, horas con segundos) al formato del formulario */
@@ -698,6 +699,11 @@ function aphRevision(Database $db, array $a): array
     $d = aphValidar(json_decode(json_encode($a)));
     $d['cab']['destino_establecimiento'] = $a['destino_establecimiento'];
     $avisos = aphAvisos($d, aphOpciones($db));
+    $otra = $a['atencion_formulario'] === null ? null : (invFilas($db, "SELECT p.parte_numero, a.atencion_orden FROM aph.tb_atenciones a JOIN operaciones.tb_partes p ON p.parte_id = a.fk_parte_id
+          WHERE upper(a.atencion_formulario) = upper(:f) AND a.atencion_id <> :id AND a.atencion_estado <> 'ANULADA' ORDER BY a.atencion_id LIMIT 1", [':f' => $a['atencion_formulario'], ':id' => $a['atencion_id']])[0] ?? null);
+    if ($otra) {
+        $avisos[] = "El formulario {$a['atencion_formulario']} ya está registrado en el parte {$otra['parte_numero']}, paciente {$otra['atencion_orden']}";
+    }
     return ['avisos' => $avisos, 'faltantes' => aphFaltantes($d, docExiste($a['atencion_archivo']), $avisos)];
 }
 
@@ -793,9 +799,9 @@ function aphAnular(Database $db, array $a, int $usuario, string $motivo): void
     if ($a['atencion_estado'] === 'ANULADA') {
         throw new ValidacionException('La hoja ya está anulada');
     }
-    $p = invFilas($db, "SELECT planilla_formulario AS f FROM aph.tb_planillas WHERE fk_atencion_id = :id AND planilla_estado <> 'ANULADA'", [':id' => $a['atencion_id']])[0] ?? null;
+    $p = invFilas($db, "SELECT planilla_reclamo AS f, planilla_mes AS m FROM aph.tb_planillas WHERE fk_atencion_id = :id AND planilla_estado <> 'ANULADA'", [':id' => $a['atencion_id']])[0] ?? null;
     if ($p) {
-        throw new ValidacionException("La hoja tiene la planilla SPPAT {$p['f']}: anúlela primero");
+        throw new ValidacionException("La hoja tiene la planilla SPPAT del reclamo {$p['f']} (mes {$p['m']}): anúlela primero");
     }
     if ($a['fk_documento_inventario_id'] && $a['inventario_estado'] !== 'ANULADO') {
         invDocumentoAnular($db, (int) $a['fk_documento_inventario_id'], $usuario, 'Anulación de la hoja 002 ' . aphReferencia($a) . ": $motivo");

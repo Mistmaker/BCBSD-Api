@@ -126,6 +126,7 @@ final class AtencionAphTest extends TestCase
             'evento_hora' => '18:00', 'evento_ciudad' => 'X', 'atencion_fecha' => '2026-06-14', 'total' => 24.57,
             'detalle' => [['detalle_codigo' => '397153', 'detalle_descripcion' => 'ARRANQUE', 'detalle_tipo' => 'P', 'detalle_cantidad' => 1.0, 'detalle_valor' => 20.57], ['detalle_codigo' => null, 'detalle_descripcion' => 'GASA', 'detalle_tipo' => 'I', 'detalle_cantidad' => 4.0, 'detalle_valor' => null]]];
         $this->assertSame(35, $p['edad']);
+        $this->assertContains('el número de formulario 002 impreso en el papel', sppatFaltantes(['planilla_formulario' => null] + $p));
         $this->assertSame(['código, tipo o valor del ítem 2 (GASA)'], sppatFaltantes($p));
         $xlsx = sppatMatriz([$p], ['ruc' => '1790000000001', 'nombre' => 'CB', 'nivel_atencion' => 'III', 'provincia' => 'P', 'ciudad' => 'C', 'direccion' => 'D', 'tipo_atencion' => 'PREHOSPITALARIO']);
         $this->assertSame("PK\x03\x04", substr($xlsx, 0, 4));

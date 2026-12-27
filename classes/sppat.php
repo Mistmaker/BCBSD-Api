@@ -43,7 +43,7 @@ function sppatTarifaValidar(object $t): array
 function sppatPlanillaValidar(object $p): array
 {
     $cab = ['planilla_reclamo' => aphValor(prop($p, 'planilla_reclamo'), ['E', 'el número de reclamo', [1, 999999]]) ?? throw new ValidacionException('Ingrese el número de reclamo'),
-        'planilla_formulario' => invTexto(prop($p, 'planilla_formulario'), true) ?? throw new ValidacionException('Ingrese el número de formulario 002'),
+        'planilla_formulario' => invTexto(prop($p, 'planilla_formulario'), true),
         'evento_fecha' => invFecha(prop($p, 'evento_fecha'), 'la fecha del evento') ?? throw new ValidacionException('Ingrese la fecha del evento'),
         'evento_hora' => aphValor(prop($p, 'evento_hora'), ['H', 'la hora del evento']), 'evento_ciudad' => invTexto(prop($p, 'evento_ciudad'), true),
         'planilla_nacimiento' => invFecha(prop($p, 'planilla_nacimiento'), 'la fecha de nacimiento'), 'planilla_cie1' => invTexto(prop($p, 'planilla_cie1'), true), 'planilla_cie2' => invTexto(prop($p, 'planilla_cie2'), true),
@@ -70,6 +70,9 @@ function sppatPlanillaValidar(object $p): array
 function sppatFaltantes(array $p): array
 {
     $f = [];
+    if ($p['planilla_formulario'] === null) {
+        $f[] = 'el número de formulario 002 impreso en el papel';
+    }
     if ($p['paciente_documento'] === null) {
         $f[] = 'el paciente no tiene identificación';
     }
@@ -117,6 +120,14 @@ function sppatItems(Database $db, int $atencion): array
     return invNumeros(array_merge($items, $insumos), 'detalle_cantidad', 'detalle_valor');
 }
 
+/** Otra planilla vigente con el mismo número de formulario, para el mensaje (null = libre) */
+function sppatFormularioOcupado(Database $db, ?string $formulario, int $planilla = 0): ?string
+{
+    $x = $formulario === null ? null : (invFilas($db, "SELECT planilla_reclamo AS r, planilla_mes AS m, planilla_anio AS a FROM aph.tb_planillas WHERE upper(planilla_formulario) = upper(:f) AND planilla_id <> :id AND planilla_estado <> 'ANULADA'",
+        [':f' => $formulario, ':id' => $planilla])[0] ?? null);
+    return $x ? "reclamo {$x['r']} de {$x['m']}/{$x['a']}" : null;
+}
+
 /** Genera la planilla de una hoja cerrada con SPPAT. Dentro de una transacción. Devuelve su id. */
 function sppatGenerar(Database $db, int $atencion, int $usuario, string $ciudad): int
 {
@@ -128,15 +139,15 @@ function sppatGenerar(Database $db, int $atencion, int $usuario, string $ciudad)
     if (!invFilas($db, "SELECT 1 FROM aph.tb_atencion_marcas m JOIN aph.tb_opciones o ON o.opcion_id = m.fk_opcion_id WHERE m.fk_atencion_id = :id AND o.opcion_codigo = 'SPPAT'", [':id' => $atencion])) {
         throw new ValidacionException('La hoja 002 no tiene marcado SPPAT');
     }
-    if ($x = invFilas($db, "SELECT planilla_formulario AS f FROM aph.tb_planillas WHERE fk_atencion_id = :id AND planilla_estado <> 'ANULADA'", [':id' => $atencion])[0] ?? null) {
-        throw new ValidacionException("La hoja ya tiene la planilla {$x['f']}");
+    if ($x = invFilas($db, "SELECT planilla_reclamo AS f FROM aph.tb_planillas WHERE fk_atencion_id = :id AND planilla_estado <> 'ANULADA'", [':id' => $atencion])[0] ?? null) {
+        throw new ValidacionException("La hoja ya tiene la planilla del reclamo {$x['f']}");
     }
     [$anio, $mes] = array_map('intval', explode('-', $a['atencion_fecha']));
     invFilas($db, 'SELECT pg_advisory_xact_lock(hashtext(:k))', [':k' => "aph.planillas.$anio.$mes"]);
     $n = (int) invFilas($db, 'SELECT COALESCE(MAX(planilla_reclamo), 0) + 1 AS n FROM aph.tb_planillas WHERE planilla_anio = :a AND planilla_mes = :m', [':a' => $anio, ':m' => $mes])[0]['n'];
     $cie = array_values(array_filter(array_column(invFilas($db, 'SELECT diagnostico_cie AS c FROM aph.tb_atencion_diagnosticos WHERE fk_atencion_id = :id ORDER BY diagnostico_id', [':id' => $atencion]), 'c')));
     $id = aphInsertar($db, 'tb_planillas', ['planilla_nacimiento' => $a['paciente_fecha_nacimiento'], 'planilla_cie1' => $cie[0] ?? null, 'planilla_cie2' => $cie[1] ?? null,
-        'fk_atencion_id' => $atencion, 'planilla_anio' => $anio, 'planilla_mes' => $mes, 'planilla_reclamo' => $n, 'planilla_formulario' => aphReferencia($a),
+        'fk_atencion_id' => $atencion, 'planilla_anio' => $anio, 'planilla_mes' => $mes, 'planilla_reclamo' => $n, 'planilla_formulario' => sppatFormularioOcupado($db, $a['atencion_formulario']) ? null : $a['atencion_formulario'],
         'evento_fecha' => $a['despacho_fecha'], 'evento_hora' => $a['despacho_hora'], 'evento_ciudad' => $ciudad ?: null, 'fk_usuario_id' => $usuario], 'planilla_id');
     foreach (sppatItems($db, $atencion) as $f) {
         aphInsertar($db, 'tb_planillas_detalle', ['fk_planilla_id' => $id] + $f);

@@ -32,7 +32,7 @@ try {
         'paciente' => e($p['paciente']), 'edad' => e($p['edad']), 'documento' => e($p['paciente_documento']), 'filas_html' => $filas, 'total' => e(number_format($p['total'], 2)), 'observaciones' => nl2br(e($p['planilla_observaciones'])),
         'formulario' => e($p['planilla_formulario']), 'fecha_evento' => e($fecha($p['evento_fecha'])), 'cie' => e(trim("{$p['planilla_cie1']}    {$p['planilla_cie2']}")),
     ]) . '</page>';
-    reporteSalida($html, 'Planilla SPPAT ' . $p['planilla_formulario'], 'Planilla_SPPAT_' . preg_replace('/[^A-Za-z0-9-]/', '_', $p['planilla_formulario']) . '.pdf');
+    reporteSalida($html, 'Planilla SPPAT ' . $p['planilla_formulario'], 'Planilla_SPPAT_' . preg_replace('/[^A-Za-z0-9-]/', '_', $p['planilla_formulario'] ?? 'reclamo-' . $p['planilla_reclamo']) . '.pdf');
 } catch (Throwable $e) {
     apiError($e, 'No se pudo generar la planilla');
 }

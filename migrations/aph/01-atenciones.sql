@@ -180,6 +180,9 @@ CREATE TABLE IF NOT EXISTS aph.tb_atenciones (
     fk_usuario_anula integer REFERENCES admin.tb_usuarios(usuario_id), atencion_anulado timestamp without time zone, atencion_anulado_motivo text,
     UNIQUE (fk_parte_id, atencion_orden)
 );
+-- Número impreso en el papel (texto: conserva los ceros). No es la clave de la hoja: los talonarios pueden repetirlo, y eso solo avisa
+ALTER TABLE aph.tb_atenciones ADD COLUMN IF NOT EXISTS atencion_formulario text;
+CREATE INDEX IF NOT EXISTS ix_atenciones_formulario ON aph.tb_atenciones (upper(atencion_formulario));
 CREATE INDEX IF NOT EXISTS ix_atenciones_fecha ON aph.tb_atenciones (atencion_fecha DESC);
 
 CREATE TABLE IF NOT EXISTS aph.tb_atencion_marcas (

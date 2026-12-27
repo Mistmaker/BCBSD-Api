@@ -144,7 +144,7 @@ function hoja002Pdf(array $a, array $inst): TCPDF
             }
         }
         $n === 0 ? hoja002Pagina1($h, $pdf, $pagina, $a, $inst) : hoja002Pagina2($h, $pagina['casillas'], $a);
-        $pie = 'Parte ' . $a['parte_numero'] . ' · Paciente ' . $a['atencion_orden'] . ($a['atencion_estado'] === 'BORRADOR' ? ' · BORRADOR' : '');
+        $pie = ($a['atencion_formulario'] !== null ? 'Formulario ' . $a['atencion_formulario'] . ' · ' : '') . 'Parte ' . $a['parte_numero'] . ' · Paciente ' . $a['atencion_orden'] . ($a['atencion_estado'] === 'BORRADOR' ? ' · BORRADOR' : '');
         $h->celda($pie, 170, 425, 798, 12, 'C', 7);
         if ($a['atencion_estado'] !== 'CERRADA') {
             hoja002Marca($pdf, $a['atencion_estado']);
