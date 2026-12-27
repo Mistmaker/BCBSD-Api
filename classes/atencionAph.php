@@ -586,7 +586,7 @@ function aphDesdeParte(Database $db, int $id): array
     return ['fk_parte_id' => $p['parte_id'], 'parte_numero' => $p['parte_numero'], 'parte_estado' => $p['parte_estado'], 'evento_direccion' => $p['parte_direccion'],
         'evento_latitud' => $p['parte_latitud'] === null ? null : (float) $p['parte_latitud'], 'evento_longitud' => $p['parte_longitud'] === null ? null : (float) $p['parte_longitud'],
         'equipo' => $equipo, 'unidades' => $unidades, 'personas' => array_values(array_filter($personas, fn($x) => trim((string) $x['nombre']) !== '' || $x['documento']))]
-        + $u + ['despacho_fecha' => $p['parte_fecha'], 'despacho_hora' => $p['hora_aviso'], 'atencion_fecha' => $p['parte_fecha']];
+        + array_filter($u, fn($v) => $v !== null) + ['despacho_fecha' => $p['parte_fecha'], 'despacho_hora' => $p['hora_aviso'], 'atencion_fecha' => $p['parte_fecha']];
 }
 
 /** Ids del catálogo citados en la hoja: existen y se copian sus nombres. Devuelve las columnas de la sección A y del destino. */
