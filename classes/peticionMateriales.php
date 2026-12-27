@@ -97,6 +97,25 @@ function pdmAutorizaPorDefecto(Database $db): ?array
     return $f ? ['ppersonal_id' => (int) $f['ppersonal_id'], 'nombre_completo' => $f['nombre_completo'], 'puesto_nombre' => $f['puesto_nombre']] : null;
 }
 
+/**
+ * Cargo con el que firma una persona en la petición: el de su puesto (asignación ppersonal_id). Si la persona es la misma que ya
+ * figuraba en el documento, se conserva el cargo guardado, para que un documento antiguo no tome el puesto actual de la persona.
+ * Consulta la base: llamar antes de preparar otras sentencias.
+ */
+function pdmCargo(Database $db, int $ppersonalId, $anteriorId = null, ?string $anteriorCargo = null): string
+{
+    if ($anteriorId !== null && (int) $anteriorId === $ppersonalId && trim((string) $anteriorCargo) !== '') {
+        return $anteriorCargo;
+    }
+    $db->query('SELECT puesto_nombre FROM tthh.vw_personal_simple WHERE ppersonal_id = :id');
+    $db->bind(':id', $ppersonalId);
+    $fila = $db->single();
+    if (!$fila) {
+        throw new ValidacionException('El funcionario elegido no existe');
+    }
+    return (string) $fila['puesto_nombre'];
+}
+
 /** Cantidad para el PDF: 3 -> "3", 2.5 -> "2,50" */
 function pdmCantidad($c): string
 {

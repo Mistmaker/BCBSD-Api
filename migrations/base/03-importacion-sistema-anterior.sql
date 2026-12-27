@@ -1488,3 +1488,14 @@ WHERE EXISTS (SELECT 1 FROM administrativo.tb_vehiculos v WHERE v.vehiculo_id = 
 ON CONFLICT DO NOTHING;
 
 PERFORM setval(pg_get_serial_sequence('logistica.tb_ordenestrabajo', 'orden_id'), (SELECT MAX(orden_id) FROM logistica.tb_ordenestrabajo));
+
+-- Insumos APH del sistema anterior -> catálogo de productos del inventario (sin existencias: el saldo inicial se carga con un conteo).
+-- No traen tipo ni control de lote: se revisan en Inventario > Productos antes del primer ingreso.
+INSERT INTO inventario.tb_productos (producto_codigo, producto_nombre, producto_presentacion, producto_concentracion, producto_categoria, producto_estado)
+SELECT DISTINCT ON (upper(trim(t.codigo))) upper(trim(t.codigo)), upper(trim(t.nombre)), NULLIF(upper(trim(t.presentacion)), ''), NULLIF(upper(trim(t.concentracion)), ''), 'INSUMOS APH',
+       CASE WHEN upper(COALESCE(t.estado, 'ACTIVO')) = 'ACTIVO' THEN 'ACTIVO' ELSE 'INACTIVO' END
+FROM dblink('legacy', $$ SELECT insumo_id, insumo_codigo, insumo_nombre, insumo_presentacion, insumo_concentracion, insumo_estado FROM subjefatura.tb_insumosaph $$)
+  AS t (id integer, codigo text, nombre text, presentacion text, concentracion text, estado text)
+WHERE trim(COALESCE(t.codigo, '')) <> '' AND trim(COALESCE(t.nombre, '')) <> ''
+ORDER BY upper(trim(t.codigo)), t.id DESC
+ON CONFLICT DO NOTHING;

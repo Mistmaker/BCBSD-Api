@@ -3,7 +3,7 @@ require_once __DIR__ . '/../../../classes/auth.php';
 $auth = requireAuth();
 require_once __DIR__ . '/../../../classes/peticionMateriales.php';
 // POST -> crea: { peticion_fecha, peticion_lugar, peticion_destino, peticion_autorizado_para (ADQUISICION|BODEGA|null),
-//                 solicitante_id, solicitante_cargo, autoriza_id, autoriza_cargo, peticion_observaciones,
+//                 solicitante_id, autoriza_id, peticion_observaciones (los cargos los asigna el API: pdmCargo),
 //                 detalle: [{ detalle_cantidad, detalle_unidad, detalle_descripcion }] }  -> { id, peticion_codigo }
 // PUT  -> edita (con peticion_id) mientras esté EMITIDA; reemplaza los ítems.
 //         Anular: { peticion_id, peticion_estado: 'ANULADA', peticion_observaciones: motivo }.
@@ -42,8 +42,10 @@ try {
     $texto = fn($v) => trim(preg_replace('/\s+/', ' ', (string) $v)) ?: null;
     $db->beginTransaction();
 
+    $actual = null;
     if ($metodo === 'PUT') {
-        $db->query('SELECT peticion_estado, peticion_codigo FROM logistica.tb_peticionesmateriales WHERE peticion_id = :id FOR UPDATE');
+        $db->query('SELECT peticion_estado, peticion_codigo, solicitante_id, solicitante_cargo, autoriza_id, autoriza_cargo
+                      FROM logistica.tb_peticionesmateriales WHERE peticion_id = :id FOR UPDATE');
         $db->bind(':id', $id);
         $actual = $db->single();
         if (!$actual) {
@@ -53,6 +55,15 @@ try {
         if ($actual['peticion_estado'] !== 'EMITIDA') {
             throw new ValidacionException('Una petición anulada no se puede editar');
         }
+    }
+    // Cargos: no los escribe el usuario. Salen del puesto de la persona elegida; si la persona no cambió, se conserva el cargo
+    // con el que se emitió el documento (no se reemplaza por su puesto actual).
+    $solicitanteId = (int) prop($p, 'solicitante_id', 0);
+    $autorizaId = prop($p, 'autoriza_id') ? (int) $p->autoriza_id : null;
+    $solicitanteCargo = pdmCargo($db, $solicitanteId, $actual['solicitante_id'] ?? null, $actual['solicitante_cargo'] ?? null);
+    $autorizaCargo = $autorizaId ? pdmCargo($db, $autorizaId, $actual['autoriza_id'] ?? null, $actual['autoriza_cargo'] ?? null) : null;
+
+    if ($metodo === 'PUT') {
         $codigo = $actual['peticion_codigo'];
         $db->query('UPDATE logistica.tb_peticionesmateriales SET peticion_fecha = :f, peticion_lugar = :l, peticion_destino = :d, peticion_autorizado_para = :ap,
                            solicitante_id = :s, solicitante_cargo = :sc, autoriza_id = :a, autoriza_cargo = :ac, peticion_observaciones = :o
@@ -79,10 +90,10 @@ try {
     $db->bind(':l', $texto(prop($p, 'peticion_lugar')));
     $db->bind(':d', $texto(prop($p, 'peticion_destino')));
     $db->bind(':ap', $para);
-    $db->bind(':s', (int) $p->solicitante_id);
-    $db->bind(':sc', $texto(prop($p, 'solicitante_cargo')));
-    $db->bind(':a', prop($p, 'autoriza_id') ? (int) $p->autoriza_id : null);
-    $db->bind(':ac', $texto(prop($p, 'autoriza_cargo')));
+    $db->bind(':s', $solicitanteId);
+    $db->bind(':sc', $solicitanteCargo);
+    $db->bind(':a', $autorizaId);
+    $db->bind(':ac', $autorizaCargo);
     $db->bind(':o', $texto(prop($p, 'peticion_observaciones')));
     if ($metodo === 'PUT') {
         $db->execute();

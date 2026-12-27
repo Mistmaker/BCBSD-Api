@@ -92,9 +92,20 @@ secciones = [
     ("10. PARTES DE SERVICIO (Operaciones): catálogos del formato, enlaces para estadística, privilegios, auxilio e incendio, formato impreso, unidades y jornadas",
      leer('migrations/operaciones/01-partes-servicio.sql') + '\n' +
      leer('migrations/operaciones/02-partes-auxilio-incendio.sql') + '\n' +
-     leer('migrations/operaciones/03-partes-formato-distributivo.sql')),
+     leer('migrations/operaciones/03-partes-formato-distributivo.sql') + '\n' +
+     leer('migrations/operaciones/04-partes-despacho-historial.sql')),
     ("10.1 PERSONAL EN FUNCIONES (vistas únicas para los selects de personal)",
      leer('migrations/tthh/01-personal-en-funciones.sql')),
+    ("10.2 HOJA DE RUTA APH (provisional): enlace con el parte de servicio",
+     leer('migrations/subjefatura/01-aph-hojaruta-parte.sql')),
+    ("10.3 INVENTARIO: productos, bodegas, lotes, movimientos, existencias y kardex",
+     leer('migrations/inventario/01-inventario.sql')),
+    ("10.4 INVENTARIO: ingresos desde los egresos de la bodega general (sistema financiero)",
+     leer('migrations/inventario/02-egresos-bodega-general.sql')),
+    ("10.5 HOJA DE ATENCIÓN PREHOSPITALARIA 002 (esquema aph): hojas, casilleros, catálogos y privilegios",
+     leer('migrations/aph/01-atenciones.sql')),
+    ("10.6 COBRO AL SPPAT: tarifas, planillas y matriz mensual",
+     leer('migrations/aph/02-planillas-sppat.sql')),
     ("11. IMPORTACIÓN DESDE EL SISTEMA ANTERIOR (db_cbsd) - opcional",
      importacion_como_bloque(leer('migrations/base/03-importacion-sistema-anterior.sql'), leer('migrations/mantenimiento/03-importacion-db_cbsd.sql'))),
     ("12. REGISTRO INICIAL DE LA INSTITUCIÓN (genérico) Y USUARIO ADMINISTRADOR (solo si no se importaron ni existen)", """INSERT INTO admin.tb_sistema (sistema_nombre, sistema_siglas, sistema_slogan, sistema_ciudad, sistema_direccion,

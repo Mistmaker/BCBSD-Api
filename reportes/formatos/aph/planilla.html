@@ -1,0 +1,34 @@
+<style>
+    .d{width:100%;font-size:10px;} .d td{padding:3px 2px;}
+    .t{width:100%;border-collapse:collapse;font-size:9px;} .t td,.t th{border:1px solid #222d32;padding:4px;} .t th{text-align:center;}
+</style>
+<table style="width:100%;">
+    <tr>
+        <td style="width:28%;"><img src="{{escudo}}" style="width:42mm;"></td>
+        <td style="width:72%;text-align:center;font-size:10px;"><span style="font-size:14px;font-weight:bold;">{{nombre}}</span><br><br>RUC: {{ruc}}<br>Dirección: {{direccion}}<br>Teléfono: {{telefono}}<br>E-mail: {{correo}}</td>
+    </tr>
+</table>
+<div style="text-align:right;font-size:12px;margin-top:3mm;"><b>NÚMERO DE RECLAMO {{reclamo}}</b> &nbsp; <span style="color:#bf0411;">{{estado}}</span></div>
+<table class="d" style="margin-top:3mm;">
+    <tr><td style="width:27%;"><b>CLIENTE:</b></td><td style="width:73%;">{{cliente_nombre}}</td></tr>
+    <tr><td style="width:27%;"><b>RUC:</b></td><td style="width:73%;">{{cliente_ruc}}</td></tr>
+    <tr><td style="width:27%;"><b>DIRECCIÓN:</b></td><td style="width:73%;">{{cliente_direccion}}</td></tr>
+    <tr><td style="width:27%;"><b>FECHA:</b></td><td style="width:73%;">{{mes}}</td></tr>
+    <tr><td style="width:27%;"><b>NOMBRE DEL PACIENTE:</b></td><td style="width:73%;">{{paciente}} &nbsp;&nbsp; <b>EDAD:</b> {{edad}}</td></tr>
+    <tr><td style="width:27%;"><b>IDENTIFICACIÓN PACIENTE:</b></td><td style="width:73%;">{{documento}}</td></tr>
+    <tr><td style="width:27%;"><b>NOMBRE DEL AFILIADO:</b></td><td style="width:73%;">{{paciente}}</td></tr>
+    <tr><td style="width:27%;"><b>IDENTIFICACIÓN AFILIADO:</b></td><td style="width:73%;">{{documento}}</td></tr>
+    <tr><td style="width:27%;"><b>TIPO DE ATENCIÓN:</b></td><td style="width:73%;">{{tipo_atencion}}</td></tr>
+</table>
+<table class="t" style="margin-top:4mm;">
+    <tr><th style="width:5%;">N.º</th><th style="width:13%;">CÓDIGO</th><th style="width:40%;">DETALLE</th><th style="width:12%;">FECHA</th><th style="width:9%;">CANT.</th><th style="width:10%;">VALOR UNITARIO</th><th style="width:11%;">VALOR TOTAL</th></tr>
+    {{filas_html}}
+    <tr><td colspan="6" style="text-align:right;"><b>TOTAL:</b></td><td style="text-align:right;"><b>{{total}}</b></td></tr>
+</table>
+<table class="d" style="margin-top:4mm;">
+    <tr><td style="width:32%;"><b>OBSERVACIONES:</b></td><td style="width:68%;">{{observaciones}}</td></tr>
+    <tr><td style="width:32%;"><b>NÚMERO DE FORMULARIO 002:</b></td><td style="width:68%;">{{formulario}}</td></tr>
+    <tr><td style="width:32%;"><b>FECHA DEL EVENTO:</b></td><td style="width:68%;">{{fecha_evento}}</td></tr>
+    <tr><td style="width:32%;"><b>DIAGNÓSTICOS CÓDIGO CIE 10:</b></td><td style="width:68%;">{{cie}}</td></tr>
+</table>
+<div style="margin-top:24mm;font-size:10px;">______________________________<br><b>FIRMA</b></div>
