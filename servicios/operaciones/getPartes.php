@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../classes/auth.php';
 $auth = requireAuth();
 require_once __DIR__ . '/../../classes/partes.php';
+require_once __DIR__ . '/../../classes/atencionAph.php'; // hojas 002 del parte: solo orden y estado
 // GET ?id=N -> parte completo con detalles.
 // GET [?desde=AAAA-MM-DD&hasta=AAAA-MM-DD&estacion=N&tipo=AUXILIO|INCENDIO&estado=...&q=texto] -> listado (máx. 500, más recientes primero).
 // Privilegio: OPE_PARTES.
@@ -12,7 +13,7 @@ try {
     $id = apiParamId();
     if ($id !== null) {
         $parte = parteObtener($db, $id);
-        $parte ? jsonResponse($parte + ['historial' => parteHistorial($db, $id)]) : jsonResponse(['error' => 'Parte no encontrado'], 404);
+        $parte ? jsonResponse($parte + ['historial' => parteHistorial($db, $id), 'hojas_aph' => aphHojasDelParte($db, $id)]) : jsonResponse(['error' => 'Parte no encontrado'], 404);
     }
     $donde = [];
     $params = [];

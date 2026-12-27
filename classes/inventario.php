@@ -206,8 +206,11 @@ function invDocumentoValidar(object $d, ?string $hoy = null): array
     return ['cab' => $cab, 'motivo_nuevo' => $motivoNuevo, 'detalle' => array_values($detalle)];
 }
 
-/** Guarda un movimiento en BORRADOR (no mueve existencias). Dentro de una transacción. Devuelve [id, código]. */
-function invDocumentoGuardar(Database $db, string $siglas, ?int $id, array $d, int $usuario): array
+/**
+ * Guarda un movimiento en BORRADOR (no mueve existencias). Dentro de una transacción. Devuelve [id, código].
+ * $sinLote: acepta una salida sin lote (consumo de una hoja 002 por regularizar); no se podrá confirmar hasta que bodega lo elija.
+ */
+function invDocumentoGuardar(Database $db, string $siglas, ?int $id, array $d, int $usuario, bool $sinLote = false): array
 {
     $cab = $d['cab'];
     $tipo = $cab['documento_tipo'];
@@ -267,6 +270,8 @@ function invDocumentoGuardar(Database $db, string $siglas, ?int $id, array $d, i
             if (!invFilas($db, 'SELECT 1 FROM inventario.tb_lotes WHERE lote_id = :l AND fk_producto_id = :p', [':l' => $lote, ':p' => $f['producto']])) {
                 throw new ValidacionException("$n: el lote no es de {$p['producto_nombre']}");
             }
+        } elseif (in_array($tipo, ['EGRESO', 'TRANSFERENCIA'], true) && $sinLote) {
+            $lote = null;
         } elseif (in_array($tipo, ['EGRESO', 'TRANSFERENCIA'], true)) {
             throw new ValidacionException("$n: seleccione el lote de {$p['producto_nombre']}");
         } elseif ($f['lote_codigo'] === null || $f['caducidad'] === null) {

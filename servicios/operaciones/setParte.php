@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../classes/auth.php';
 $auth = requireAuth();
 require_once __DIR__ . '/../../classes/partes.php';
+require_once __DIR__ . '/../../classes/atencionAph.php'; // hojas 002 del parte
 // POST -> registra un parte de servicio (número automático {SIGLAS}-{PA|PI}-{ESTACIÓN}-{AAAA}-{NNNN}) -> { id, parte_numero }
 // PUT  -> edita (con parte_id); reemplaza los detalles. Un parte FINALIZADO solo lo corrige quien tiene OPE_PARTE_ANULAR.
 //         Anular: { parte_id, parte_estado: 'ANULADO', parte_anulado_motivo }  (OPE_PARTE_ANULAR)
@@ -25,9 +26,11 @@ try {
         if ($motivo === null) {
             throw new ValidacionException('Indique el motivo de la anulación');
         }
-        $db->query('SELECT parte_estado FROM operaciones.tb_partes WHERE parte_id = :id');
+        $db->beginTransaction();
+        $db->query('SELECT parte_estado FROM operaciones.tb_partes WHERE parte_id = :id FOR UPDATE');
         $db->bind(':id', $id);
         $estadoAnterior = $db->single()['parte_estado'] ?? null;
+        aphVerificarParte($db, $id, null);
         $db->query("UPDATE operaciones.tb_partes SET parte_estado = 'ANULADO', parte_anulado_motivo = :m, parte_actualizado = now(), fk_usuario_actualiza = :u
                      WHERE parte_id = :id AND parte_estado <> 'ANULADO' RETURNING parte_numero");
         $db->bind(':m', $motivo);
@@ -37,6 +40,7 @@ try {
         if ($fila) {
             parteHistorialAgregar($db, $id, $usuario, 'ANULADO', $estadoAnterior, 'ANULADO', $motivo);
         }
+        $db->endTransaction();
         $fila ? jsonResponse(['msg' => 'Parte anulado', 'id' => $id, 'parte_numero' => $fila['parte_numero']])
               : jsonResponse(['error' => 'No encontrado', 'msg' => 'El parte no existe o ya está anulado'], 404);
     }
@@ -68,6 +72,7 @@ try {
             throw new ValidacionException('No se puede cambiar el tipo, la estación ni el año de un parte ya numerado; anúlelo y registre uno nuevo');
         }
         $numero = $actual['parte_numero'];
+        aphVerificarParte($db, $id, array_map('intval', array_filter(array_column($d['vehiculos'], 'fk_vehiculo_id'))));
         // Si el parte nació de un despacho, quien lo despachó no cambia
         $db->query("SELECT 1 FROM operaciones.tb_partes_historial WHERE fk_parte_id = :id AND historial_accion = 'ENCABEZADO'");
         $db->bind(':id', $id);
@@ -111,6 +116,8 @@ try {
     $mapa = ($metodo === 'POST' || $mapaCambio) ? parteActualizarMapa($db, $id) : null;
     $msg = ($metodo === 'PUT' ? 'Parte actualizado' : "Parte registrado con el número $numero")
         . ($mapa === false ? '. No se pudo generar la imagen del mapa (servidor de mapas no disponible): use "Regenerar imagen" en el parte.' : '');
+    $borradores = $cab['parte_estado'] === 'FINALIZADO' ? count(array_filter(aphHojasDelParte($db, $id), fn($h) => $h['atencion_estado'] === 'BORRADOR')) : 0;
+    $msg .= $borradores ? ". Atención: tiene $borradores hoja(s) 002 en borrador" : '';
     jsonResponse(['msg' => $msg, 'id' => $id, 'parte_numero' => $numero, 'mapa' => $mapa], $metodo === 'PUT' ? 200 : 201);
 } catch (Throwable $e) {
     $db?->cancelTransaction();

@@ -218,7 +218,7 @@ final class InventarioApiTest extends TestCase
               OR saldo_cantidad <> (SELECT COALESCE(sum(kardex_entrada - kardex_salida), 0) FROM inventario.tb_kardex k WHERE k.fk_bodega_id = s.fk_bodega_id AND k.fk_producto_id = s.fk_producto_id)')->fetchColumn(), 'saldo = lotes = kardex');
 
         // Lote caducado: no se transfiere ni consume; sale con el motivo CADUCADO
-        self::$pdo->exec("UPDATE inventario.tb_lotes SET lote_caducidad = current_date - 1 WHERE lote_id = {$linea['fk_lote_id']}");
+        self::$pdo->exec("UPDATE inventario.tb_lotes SET lote_caducidad = DATE '" . date('Y-m-d') . "' - 1 WHERE lote_id = {$linea['fk_lote_id']}");
         $this->rechaza('está caducado', $this->mover('TRANSFERENCIA', $tr, [$linea]));
         $this->ok($this->mover('EGRESO', ['fk_bodega_origen_id' => $est, 'fk_motivo_id' => self::$motivos['EGRESO:CADUCADO']], [$linea]));
 

@@ -106,6 +106,13 @@ BEGIN
         -- Subjefatura
         ('SBJ_ESTADISTICAS', 'Subjefatura', 'Panel', 10, 'Panel', 'Estadística de emergencias', '{Parámetros}'),
         ('SBJ_APH_HOJAS', 'Subjefatura', 'Atención prehospitalaria', 10, 'Hojas de ruta APH', NULL, '{Atención prehospitalaria}'),
+        ('APH_ATENCIONES', 'Subjefatura', 'Atención prehospitalaria', 20, 'Hojas 002', NULL, '{Atención prehospitalaria}'),
+        ('APH_ATENCION_REGISTRAR', 'Subjefatura', 'Atención prehospitalaria', 21, NULL, NULL, '{Atención prehospitalaria}'),
+        ('APH_ATENCION_VER_TODAS', 'Subjefatura', 'Atención prehospitalaria', 22, NULL, NULL, '{Atención prehospitalaria}'),
+        ('APH_ATENCION_SUPERVISAR', 'Subjefatura', 'Atención prehospitalaria', 23, NULL, NULL, '{Atención prehospitalaria}'),
+        ('APH_SPPAT', 'Subjefatura', 'Atención prehospitalaria', 30, 'Matriz SPPAT', NULL, '{Atención prehospitalaria}'),
+        ('APH_SPPAT_GESTIONAR', 'Subjefatura', 'Atención prehospitalaria', 31, NULL, NULL, '{Atención prehospitalaria}'),
+        ('APH_CATALOGOS', 'Subjefatura', 'Atención prehospitalaria', 40, 'Ambulancias y establecimientos', NULL, '{Atención prehospitalaria}'),
         ('SBJ_VOLUNTARIOS', 'Subjefatura', 'Voluntarios', 10, 'Voluntarios', NULL, '{Voluntarios}'),
         ('SBJ_UBV_ACTIVIDADES', 'Subjefatura', 'Voluntarios', 20, 'Actividades', 'Actividades de voluntarios', '{Voluntarios}'),
         ('SBJ_UBV_EVENTOS', 'Subjefatura', 'Voluntarios', 30, 'Eventos', 'Eventos de voluntarios', '{Voluntarios}'),
